@@ -29,6 +29,7 @@ import {
 import { fmtInt, fmtDec, num, round2 } from './calculations.js';
 import { renderDataSourcesStrip } from './hdc-dopa.js';
 import { parseCsvText, safeJsonParse } from './custom-reports.js';
+import { formatThaiDateTime, getThaiDateStr } from './time.js';
 
 function esc(v) {
   return String(v ?? '')
@@ -463,7 +464,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
                       .map(
                         (l) => `
                           <tr>
-                            <th scope="row" style="font-family:var(--font-mono);font-size:0.8rem;">${esc(String(l.timestamp || '').replace('T', ' ').slice(0, 19))}</th>
+                            <th scope="row" style="font-family:var(--font-mono);font-size:0.8rem;">${esc(formatThaiDateTime(l.timestamp))}</th>
                             <td>${esc(l.source_name)}</td>
                             <td style="font-family:var(--font-mono);font-size:0.78rem;">${esc(l.endpoint)}</td>
                             <td class="num">${esc(l.year_be)}</td>
@@ -735,7 +736,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
           rows_json: JSON.stringify(parsed.rows),
           summary_notes: String(fd.get('summary_notes') || '').trim(),
           created_by: existing?.created_by || session?.user?.username || 'admin',
-          updated_at: new Date().toISOString().slice(0, 10),
+          updated_at: getThaiDateStr(),
           published: form.querySelector('[name="published"]').checked,
         };
 
@@ -1179,7 +1180,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
                       <td><span class="pill-status ${uIsAdmin ? 'ok' : 'info'}">${esc(getRoleLabel(u.role))}</span></td>
                       <td>${esc(u.department || '—')}</td>
                       <td style="text-align:center;"><span class="pill-status ${u.active ? 'ok' : 'danger'}">${u.active ? 'เปิดใช้งาน' : 'ระงับสิทธิ์'}</span></td>
-                      <td style="font-family:var(--font-mono);font-size:0.8rem;">${esc(String(u.updated_at || u.created_at || '').replace('T', ' ').slice(0, 16) || '—')}</td>
+                      <td style="font-family:var(--font-mono);font-size:0.8rem;">${esc(formatThaiDateTime(u.updated_at || u.created_at))}</td>
                       <td style="text-align:center;white-space:nowrap;">
                         <button type="button" class="btn btn-sm" data-edit-user="${esc(u.username)}">แก้ไขสิทธิ์</button>
                         <button type="button" class="btn btn-sm" data-reset-pw="${esc(u.username)}">รีเซ็ตรหัส</button>
@@ -1426,7 +1427,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
                       .map(
                         (l) => `
                           <tr>
-                            <th scope="row" style="font-family:var(--font-mono);font-size:0.8rem;">${esc(String(l.timestamp || '').replace('T', ' ').slice(0, 19))}</th>
+                            <th scope="row" style="font-family:var(--font-mono);font-size:0.8rem;">${esc(formatThaiDateTime(l.timestamp))}</th>
                             <td>${esc(l.username)}</td>
                             <td><strong>${esc(l.action)}</strong></td>
                             <td style="font-family:var(--font-mono);font-size:0.82rem;">${esc(l.table_name)}</td>

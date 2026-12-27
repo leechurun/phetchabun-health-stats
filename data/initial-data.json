@@ -9,10 +9,11 @@
     "populationSource": "ประชากรกลางปี กผย สธ. (https://spd.moph.go.th/mid-year-population/)",
     "useRecalculatedRates": "true",
     "spreadsheetId": "1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0",
-    "lastUpdated": "2026-12-27",
+    "lastUpdated": "2026-12-27 23:22 น. (ICT)",
     "portalTitleTH": "ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์",
     "provinceCode": "67",
-    "healthRegion": "2"
+    "healthRegion": "2",
+    "timezone": "Asia/Bangkok"
   },
   "population": [
     {
@@ -1031,8 +1032,8 @@
       "api_endpoint": "https://opendata.moph.go.th/api/report_data",
       "sync_mode": "AUTO_API",
       "refresh_cycle": "รายวัน 06:00 น.",
-      "status": "ready",
-      "last_synced_at": "2026-12-27",
+      "status": "synced",
+      "last_synced_at": "2026-12-27 23:22",
       "notes": "รองรับการดึงอัตโนมัติผ่าน Apps Script (POST /api/report_data, province=67, pagination 1000 แถว)"
     },
     {
@@ -1073,8 +1074,8 @@
       "api_endpoint": "https://opendata.moph.go.th/api/report_data",
       "sync_mode": "AUTO_API",
       "refresh_cycle": "รายวัน / รายเดือน",
-      "status": "ready",
-      "last_synced_at": "2026-12-27",
+      "status": "synced",
+      "last_synced_at": "2026-12-27 23:22",
       "notes": "ข้อมูลสถานการณ์สุขภาพ ระบาดวิทยา ปิรามิดประชากร ผู้สูงอายุ ADL และตัวชี้วัดยุทธศาสตร์สุขภาพ (ไม่รวมงบประมาณและโครงการ)"
     },
     {
@@ -3459,12 +3460,12 @@
       "district_th": "จังหวัดเพชรบูรณ์",
       "hcode": "",
       "target_pct": "",
-      "target_pop": "",
-      "result_pop": "",
-      "result_pct": "",
-      "status": "รอซิงค์ API",
+      "target_pop": 640651,
+      "result_pop": 640651,
+      "result_pct": 640651,
+      "status": "ซิงค์แล้ว",
       "source_id": "src-04",
-      "last_synced": ""
+      "last_synced": "2026-12-27 23:22"
     },
     {
       "id": "strat-2569-06",
@@ -3478,12 +3479,12 @@
       "district_th": "จังหวัดเพชรบูรณ์",
       "hcode": "",
       "target_pct": 85.0,
-      "target_pop": "",
-      "result_pop": "",
-      "result_pct": "",
-      "status": "รอซิงค์ API",
+      "target_pop": 180327,
+      "result_pop": 19253,
+      "result_pct": 10.68,
+      "status": "ต่ำกว่าเกณฑ์",
       "source_id": "src-04",
-      "last_synced": ""
+      "last_synced": "2026-12-27 23:22"
     },
     {
       "id": "strat-2569-07",
@@ -3497,12 +3498,12 @@
       "district_th": "จังหวัดเพชรบูรณ์",
       "hcode": "",
       "target_pct": "",
-      "target_pop": "",
-      "result_pop": "",
-      "result_pct": "",
-      "status": "รอซิงค์ API",
+      "target_pop": 1213344,
+      "result_pop": 62365,
+      "result_pct": 5139.93,
+      "status": "ซิงค์แล้ว",
       "source_id": "src-04",
-      "last_synced": ""
+      "last_synced": "2026-12-27 23:22"
     },
     {
       "id": "strat-2569-08",
@@ -3516,12 +3517,12 @@
       "district_th": "จังหวัดเพชรบูรณ์",
       "hcode": "",
       "target_pct": "",
-      "target_pop": "",
-      "result_pop": "",
-      "result_pct": "",
-      "status": "รอซิงค์ API",
+      "target_pop": 922055,
+      "result_pop": 15137,
+      "result_pct": 1641.66,
+      "status": "ซิงค์แล้ว",
       "source_id": "src-04",
-      "last_synced": ""
+      "last_synced": "2026-12-27 23:22"
     },
     {
       "id": "strat-2569-09",
@@ -3535,12 +3536,12 @@
       "district_th": "จังหวัดเพชรบูรณ์",
       "hcode": "",
       "target_pct": 40.0,
-      "target_pop": "",
-      "result_pop": "",
-      "result_pct": "",
-      "status": "รอซิงค์ API",
+      "target_pop": 68257,
+      "result_pop": 25413,
+      "result_pct": 37.23,
+      "status": "ต่ำกว่าเกณฑ์",
       "source_id": "src-04",
-      "last_synced": ""
+      "last_synced": "2026-12-27 23:22"
     },
     {
       "id": "strat-2569-10",
@@ -3554,12 +3555,12 @@
       "district_th": "จังหวัดเพชรบูรณ์",
       "hcode": "",
       "target_pct": 50.0,
-      "target_pop": "",
-      "result_pop": "",
-      "result_pct": "",
-      "status": "รอซิงค์ API",
+      "target_pop": 142713,
+      "result_pop": 86842,
+      "result_pct": 60.85,
+      "status": "ผ่านเกณฑ์",
       "source_id": "src-04",
-      "last_synced": ""
+      "last_synced": "2026-12-27 23:22"
     },
     {
       "id": "strat-2569-11",
@@ -3573,12 +3574,12 @@
       "district_th": "จังหวัดเพชรบูรณ์",
       "hcode": "",
       "target_pct": "",
-      "target_pop": "",
-      "result_pop": "",
-      "result_pct": "",
-      "status": "รอซิงค์ API",
+      "target_pop": 640651,
+      "result_pop": 109251,
+      "result_pct": 17053.12,
+      "status": "ซิงค์แล้ว",
       "source_id": "src-04",
-      "last_synced": ""
+      "last_synced": "2026-12-27 23:22"
     },
     {
       "id": "strat-2569-12",
@@ -5371,5 +5372,1509 @@
       "rows_fetched": 20,
       "message": "นำเข้าทะเบียนโรงพยาบาลทั้ง 14 แห่ง และหน่วยบริการปฐมภูมิตั้งต้น"
     }
-  ]
+  ],
+  "strategicSituation": {
+    "fiscal_year": 2569,
+    "adl_year": 2568,
+    "synced_at_th": "2026-12-27 23:22 น. (ICT)",
+    "source_portal": "https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec",
+    "districts": [
+      {
+        "district_code": "6701",
+        "district_th": "อำเภอเมืองเพชรบูรณ์",
+        "pop_hdc": 147688,
+        "male_hdc": 77068,
+        "female_hdc": 70620,
+        "pop_dopa": 192171,
+        "age_0_4": 4177,
+        "age_5_24": 33401,
+        "age_25_59": 70098,
+        "age_60_plus": 40012,
+        "aging_pct": 27.09,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 2197,
+            "female": 1980,
+            "total": 4177
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 3123,
+            "female": 2821,
+            "total": 5944
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 3862,
+            "female": 3620,
+            "total": 7482
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 4791,
+            "female": 4032,
+            "total": 8823
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 7287,
+            "female": 3865,
+            "total": 11152
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 10292,
+            "female": 4206,
+            "total": 14498
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 7021,
+            "female": 3841,
+            "total": 10862
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 3632,
+            "female": 3275,
+            "total": 6907
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 3900,
+            "female": 3875,
+            "total": 7775
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 4183,
+            "female": 4578,
+            "total": 8761
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 4575,
+            "female": 5512,
+            "total": 10087
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 4985,
+            "female": 6223,
+            "total": 11208
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 5293,
+            "female": 6606,
+            "total": 11899
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 4554,
+            "female": 5784,
+            "total": 10338
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 3240,
+            "female": 4321,
+            "total": 7561
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 2067,
+            "female": 2886,
+            "total": 4953
+          },
+          {
+            "band": "80+ ปี",
+            "male": 2066,
+            "female": 3195,
+            "total": 5261
+          }
+        ],
+        "adl_target": 40893,
+        "adl_social": 1345,
+        "adl_home": 963,
+        "adl_bed": 903,
+        "adl_assessed": 3211,
+        "dm_control_target": 14443,
+        "dm_control_result": 5179,
+        "dm_control_pct": 35.86,
+        "ht_control_target": 31777,
+        "ht_control_result": 17328,
+        "ht_control_pct": 54.53,
+        "dm_inc_target": 226846,
+        "dm_inc_result": 12549,
+        "dm_inc_rate": 5531.95,
+        "ht_inc_target": 190068,
+        "ht_inc_result": 3695,
+        "ht_inc_rate": 1944.04,
+        "pm25_cases": 26924,
+        "pm25_rate": 18230.32
+      },
+      {
+        "district_code": "6702",
+        "district_th": "อำเภอชนแดน",
+        "pop_hdc": 42841,
+        "male_hdc": 20844,
+        "female_hdc": 21997,
+        "pop_dopa": 68783,
+        "age_0_4": 1582,
+        "age_5_24": 11038,
+        "age_25_59": 17527,
+        "age_60_plus": 12694,
+        "aging_pct": 29.63,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 810,
+            "female": 772,
+            "total": 1582
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 1213,
+            "female": 1082,
+            "total": 2295
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 1665,
+            "female": 1568,
+            "total": 3233
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 1658,
+            "female": 1448,
+            "total": 3106
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 1284,
+            "female": 1120,
+            "total": 2404
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 1186,
+            "female": 1055,
+            "total": 2241
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 1145,
+            "female": 1019,
+            "total": 2164
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 1012,
+            "female": 902,
+            "total": 1914
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 1035,
+            "female": 1020,
+            "total": 2055
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 1181,
+            "female": 1378,
+            "total": 2559
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 1426,
+            "female": 1647,
+            "total": 3073
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 1597,
+            "female": 1924,
+            "total": 3521
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 1644,
+            "female": 2077,
+            "total": 3721
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 1535,
+            "female": 1789,
+            "total": 3324
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 1134,
+            "female": 1341,
+            "total": 2475
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 663,
+            "female": 921,
+            "total": 1584
+          },
+          {
+            "band": "80+ ปี",
+            "male": 656,
+            "female": 934,
+            "total": 1590
+          }
+        ],
+        "adl_target": 12906,
+        "adl_social": 406,
+        "adl_home": 127,
+        "adl_bed": 158,
+        "adl_assessed": 691,
+        "dm_control_target": 4404,
+        "dm_control_result": 1984,
+        "dm_control_pct": 45.05,
+        "ht_control_target": 10221,
+        "ht_control_result": 6848,
+        "ht_control_pct": 67.0,
+        "dm_inc_target": 86694,
+        "dm_inc_result": 3826,
+        "dm_inc_rate": 4413.22,
+        "ht_inc_target": 70197,
+        "ht_inc_result": 787,
+        "ht_inc_rate": 1121.13,
+        "pm25_cases": 6458,
+        "pm25_rate": 15074.34
+      },
+      {
+        "district_code": "6703",
+        "district_th": "อำเภอหล่มสัก",
+        "pop_hdc": 108200,
+        "male_hdc": 52061,
+        "female_hdc": 56139,
+        "pop_dopa": 147132,
+        "age_0_4": 4030,
+        "age_5_24": 24990,
+        "age_25_59": 48556,
+        "age_60_plus": 30624,
+        "aging_pct": 28.3,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 2119,
+            "female": 1911,
+            "total": 4030
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 2819,
+            "female": 2581,
+            "total": 5400
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 3430,
+            "female": 3238,
+            "total": 6668
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 3667,
+            "female": 3343,
+            "total": 7010
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 3047,
+            "female": 2865,
+            "total": 5912
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 3247,
+            "female": 2963,
+            "total": 6210
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 3245,
+            "female": 2599,
+            "total": 5844
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 2892,
+            "female": 2516,
+            "total": 5408
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 3256,
+            "female": 2911,
+            "total": 6167
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 3623,
+            "female": 3831,
+            "total": 7454
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 3983,
+            "female": 4594,
+            "total": 8577
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 4020,
+            "female": 4876,
+            "total": 8896
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 3897,
+            "female": 5043,
+            "total": 8940
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 3353,
+            "female": 4530,
+            "total": 7883
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 2363,
+            "female": 3249,
+            "total": 5612
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 1535,
+            "female": 2347,
+            "total": 3882
+          },
+          {
+            "band": "80+ ปี",
+            "male": 1565,
+            "female": 2742,
+            "total": 4307
+          }
+        ],
+        "adl_target": 31383,
+        "adl_social": 692,
+        "adl_home": 251,
+        "adl_bed": 90,
+        "adl_assessed": 1033,
+        "dm_control_target": 11765,
+        "dm_control_result": 4511,
+        "dm_control_pct": 38.34,
+        "ht_control_target": 21811,
+        "ht_control_result": 12319,
+        "ht_control_pct": 56.48,
+        "dm_inc_target": 188999,
+        "dm_inc_result": 9566,
+        "dm_inc_rate": 5061.4,
+        "ht_inc_target": 150858,
+        "ht_inc_result": 2409,
+        "ht_inc_rate": 1596.87,
+        "pm25_cases": 15034,
+        "pm25_rate": 13894.64
+      },
+      {
+        "district_code": "6704",
+        "district_th": "อำเภอหล่มเก่า",
+        "pop_hdc": 48969,
+        "male_hdc": 23536,
+        "female_hdc": 25433,
+        "pop_dopa": 57218,
+        "age_0_4": 1835,
+        "age_5_24": 11461,
+        "age_25_59": 21735,
+        "age_60_plus": 13938,
+        "aging_pct": 28.46,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 955,
+            "female": 880,
+            "total": 1835
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 1317,
+            "female": 1206,
+            "total": 2523
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 1598,
+            "female": 1510,
+            "total": 3108
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 1600,
+            "female": 1556,
+            "total": 3156
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 1328,
+            "female": 1346,
+            "total": 2674
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 1288,
+            "female": 1289,
+            "total": 2577
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 1231,
+            "female": 1219,
+            "total": 2450
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 1198,
+            "female": 1232,
+            "total": 2430
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 1399,
+            "female": 1509,
+            "total": 2908
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 1803,
+            "female": 1786,
+            "total": 3589
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 1814,
+            "female": 2047,
+            "total": 3861
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 1842,
+            "female": 2078,
+            "total": 3920
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 1819,
+            "female": 2047,
+            "total": 3866
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 1538,
+            "female": 1911,
+            "total": 3449
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 1135,
+            "female": 1465,
+            "total": 2600
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 851,
+            "female": 1097,
+            "total": 1948
+          },
+          {
+            "band": "80+ ปี",
+            "male": 820,
+            "female": 1255,
+            "total": 2075
+          }
+        ],
+        "adl_target": 14221,
+        "adl_social": 509,
+        "adl_home": 244,
+        "adl_bed": 116,
+        "adl_assessed": 869,
+        "dm_control_target": 5419,
+        "dm_control_result": 2010,
+        "dm_control_pct": 37.09,
+        "ht_control_target": 11164,
+        "ht_control_result": 7693,
+        "ht_control_pct": 68.91,
+        "dm_inc_target": 80611,
+        "dm_inc_result": 5106,
+        "dm_inc_rate": 6334.12,
+        "ht_inc_target": 62197,
+        "ht_inc_result": 1386,
+        "ht_inc_rate": 2228.4,
+        "pm25_cases": 9326,
+        "pm25_rate": 19044.7
+      },
+      {
+        "district_code": "6705",
+        "district_th": "อำเภอวิเชียรบุรี",
+        "pop_hdc": 81958,
+        "male_hdc": 39736,
+        "female_hdc": 42222,
+        "pop_dopa": 119878,
+        "age_0_4": 3193,
+        "age_5_24": 20261,
+        "age_25_59": 34796,
+        "age_60_plus": 23708,
+        "aging_pct": 28.93,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 1672,
+            "female": 1521,
+            "total": 3193
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 2251,
+            "female": 1994,
+            "total": 4245
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 2912,
+            "female": 2769,
+            "total": 5681
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 2981,
+            "female": 2768,
+            "total": 5749
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 2357,
+            "female": 2229,
+            "total": 4586
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 2008,
+            "female": 1985,
+            "total": 3993
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 1956,
+            "female": 1848,
+            "total": 3804
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 1929,
+            "female": 1716,
+            "total": 3645
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 2239,
+            "female": 2128,
+            "total": 4367
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 2679,
+            "female": 2733,
+            "total": 5412
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 3057,
+            "female": 3330,
+            "total": 6387
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 3300,
+            "female": 3888,
+            "total": 7188
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 3153,
+            "female": 3788,
+            "total": 6941
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 2534,
+            "female": 3396,
+            "total": 5930
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 2072,
+            "female": 2474,
+            "total": 4546
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 1356,
+            "female": 1766,
+            "total": 3122
+          },
+          {
+            "band": "80+ ปี",
+            "male": 1280,
+            "female": 1889,
+            "total": 3169
+          }
+        ],
+        "adl_target": 23726,
+        "adl_social": 2510,
+        "adl_home": 567,
+        "adl_bed": 213,
+        "adl_assessed": 3290,
+        "dm_control_target": 9869,
+        "dm_control_result": 3410,
+        "dm_control_pct": 34.55,
+        "ht_control_target": 19288,
+        "ht_control_result": 12208,
+        "ht_control_pct": 63.29,
+        "dm_inc_target": 237907,
+        "dm_inc_result": 12544,
+        "dm_inc_rate": 5272.65,
+        "ht_inc_target": 123896,
+        "ht_inc_result": 1973,
+        "ht_inc_rate": 1592.46,
+        "pm25_cases": 16326,
+        "pm25_rate": 19919.96
+      },
+      {
+        "district_code": "6706",
+        "district_th": "อำเภอศรีเทพ",
+        "pop_hdc": 44804,
+        "male_hdc": 21451,
+        "female_hdc": 23353,
+        "pop_dopa": 65248,
+        "age_0_4": 1701,
+        "age_5_24": 11739,
+        "age_25_59": 19722,
+        "age_60_plus": 11642,
+        "aging_pct": 25.98,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 889,
+            "female": 812,
+            "total": 1701
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 1200,
+            "female": 1042,
+            "total": 2242
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 1661,
+            "female": 1554,
+            "total": 3215
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 1724,
+            "female": 1662,
+            "total": 3386
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 1508,
+            "female": 1388,
+            "total": 2896
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 1451,
+            "female": 1480,
+            "total": 2931
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 1358,
+            "female": 1299,
+            "total": 2657
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 1004,
+            "female": 1056,
+            "total": 2060
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 1042,
+            "female": 1151,
+            "total": 2193
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 1317,
+            "female": 1451,
+            "total": 2768
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 1485,
+            "female": 1815,
+            "total": 3300
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 1678,
+            "female": 2135,
+            "total": 3813
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 1559,
+            "female": 2005,
+            "total": 3564
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 1338,
+            "female": 1643,
+            "total": 2981
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 973,
+            "female": 1263,
+            "total": 2236
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 656,
+            "female": 794,
+            "total": 1450
+          },
+          {
+            "band": "80+ ปี",
+            "male": 608,
+            "female": 803,
+            "total": 1411
+          }
+        ],
+        "adl_target": 11797,
+        "adl_social": 616,
+        "adl_home": 413,
+        "adl_bed": 215,
+        "adl_assessed": 1244,
+        "dm_control_target": 4920,
+        "dm_control_result": 1545,
+        "dm_control_pct": 31.4,
+        "ht_control_target": 9986,
+        "ht_control_result": 6152,
+        "ht_control_pct": 61.61,
+        "dm_inc_target": 85211,
+        "dm_inc_result": 4086,
+        "dm_inc_rate": 4795.16,
+        "ht_inc_target": 66620,
+        "ht_inc_result": 937,
+        "ht_inc_rate": 1406.48,
+        "pm25_cases": 5479,
+        "pm25_rate": 12228.82
+      },
+      {
+        "district_code": "6707",
+        "district_th": "อำเภอหนองไผ่",
+        "pop_hdc": 62072,
+        "male_hdc": 29811,
+        "female_hdc": 32261,
+        "pop_dopa": 101326,
+        "age_0_4": 2334,
+        "age_5_24": 15131,
+        "age_25_59": 25415,
+        "age_60_plus": 19192,
+        "aging_pct": 30.92,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 1227,
+            "female": 1107,
+            "total": 2334
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 1816,
+            "female": 1727,
+            "total": 3543
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 2482,
+            "female": 2281,
+            "total": 4763
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 2192,
+            "female": 1977,
+            "total": 4169
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 1426,
+            "female": 1230,
+            "total": 2656
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 1384,
+            "female": 1149,
+            "total": 2533
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 1405,
+            "female": 1165,
+            "total": 2570
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 1418,
+            "female": 1197,
+            "total": 2615
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 1665,
+            "female": 1560,
+            "total": 3225
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 1914,
+            "female": 2096,
+            "total": 4010
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 2250,
+            "female": 2648,
+            "total": 4898
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 2428,
+            "female": 3136,
+            "total": 5564
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 2472,
+            "female": 3194,
+            "total": 5666
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 2192,
+            "female": 2775,
+            "total": 4967
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 1671,
+            "female": 2138,
+            "total": 3809
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 977,
+            "female": 1409,
+            "total": 2386
+          },
+          {
+            "band": "80+ ปี",
+            "male": 892,
+            "female": 1472,
+            "total": 2364
+          }
+        ],
+        "adl_target": 19103,
+        "adl_social": 2909,
+        "adl_home": 1530,
+        "adl_bed": 891,
+        "adl_assessed": 5330,
+        "dm_control_target": 6811,
+        "dm_control_result": 2159,
+        "dm_control_pct": 31.7,
+        "ht_control_target": 15477,
+        "ht_control_result": 9346,
+        "ht_control_pct": 60.39,
+        "dm_inc_target": 115646,
+        "dm_inc_result": 5379,
+        "dm_inc_rate": 4651.26,
+        "ht_inc_target": 99923,
+        "ht_inc_result": 1691,
+        "ht_inc_rate": 1692.3,
+        "pm25_cases": 12302,
+        "pm25_rate": 19818.92
+      },
+      {
+        "district_code": "6708",
+        "district_th": "อำเภอบึงสามพัน",
+        "pop_hdc": 42321,
+        "male_hdc": 20664,
+        "female_hdc": 21657,
+        "pop_dopa": null,
+        "age_0_4": 1382,
+        "age_5_24": 10979,
+        "age_25_59": 17895,
+        "age_60_plus": 12065,
+        "aging_pct": 28.51,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 718,
+            "female": 664,
+            "total": 1382
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 1092,
+            "female": 1016,
+            "total": 2108
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 1625,
+            "female": 1492,
+            "total": 3117
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 1638,
+            "female": 1479,
+            "total": 3117
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 1373,
+            "female": 1264,
+            "total": 2637
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 1333,
+            "female": 1280,
+            "total": 2613
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 1342,
+            "female": 1085,
+            "total": 2427
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 1055,
+            "female": 943,
+            "total": 1998
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 1092,
+            "female": 982,
+            "total": 2074
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 1221,
+            "female": 1311,
+            "total": 2532
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 1380,
+            "female": 1607,
+            "total": 2987
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 1474,
+            "female": 1790,
+            "total": 3264
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 1570,
+            "female": 1957,
+            "total": 3527
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 1363,
+            "female": 1661,
+            "total": 3024
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 1067,
+            "female": 1314,
+            "total": 2381
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 714,
+            "female": 843,
+            "total": 1557
+          },
+          {
+            "band": "80+ ปี",
+            "male": 607,
+            "female": 969,
+            "total": 1576
+          }
+        ],
+        "adl_target": 12163,
+        "adl_social": 697,
+        "adl_home": 514,
+        "adl_bed": 195,
+        "adl_assessed": 1406,
+        "dm_control_target": 5176,
+        "dm_control_result": 2045,
+        "dm_control_pct": 39.51,
+        "ht_control_target": 11152,
+        "ht_control_result": 6975,
+        "ht_control_pct": 62.54,
+        "dm_inc_target": 73908,
+        "dm_inc_result": 4768,
+        "dm_inc_rate": 6451.26,
+        "ht_inc_target": 65220,
+        "ht_inc_result": 1165,
+        "ht_inc_rate": 1786.26,
+        "pm25_cases": 8173,
+        "pm25_rate": 19311.93
+      },
+      {
+        "district_code": "6709",
+        "district_th": "อำเภอน้ำหนาว",
+        "pop_hdc": 13005,
+        "male_hdc": 6457,
+        "female_hdc": 6548,
+        "pop_dopa": null,
+        "age_0_4": 578,
+        "age_5_24": 3624,
+        "age_25_59": 6085,
+        "age_60_plus": 2718,
+        "aging_pct": 20.9,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 286,
+            "female": 292,
+            "total": 578
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 381,
+            "female": 329,
+            "total": 710
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 543,
+            "female": 491,
+            "total": 1034
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 513,
+            "female": 541,
+            "total": 1054
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 422,
+            "female": 404,
+            "total": 826
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 379,
+            "female": 370,
+            "total": 749
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 361,
+            "female": 317,
+            "total": 678
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 303,
+            "female": 264,
+            "total": 567
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 392,
+            "female": 437,
+            "total": 829
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 525,
+            "female": 517,
+            "total": 1042
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 533,
+            "female": 613,
+            "total": 1146
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 506,
+            "female": 568,
+            "total": 1074
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 450,
+            "female": 478,
+            "total": 928
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 357,
+            "female": 345,
+            "total": 702
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 237,
+            "female": 246,
+            "total": 483
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 142,
+            "female": 161,
+            "total": 303
+          },
+          {
+            "band": "80+ ปี",
+            "male": 127,
+            "female": 175,
+            "total": 302
+          }
+        ],
+        "adl_target": 2729,
+        "adl_social": 197,
+        "adl_home": 220,
+        "adl_bed": 60,
+        "adl_assessed": 477,
+        "dm_control_target": 1274,
+        "dm_control_result": 546,
+        "dm_control_pct": 42.86,
+        "ht_control_target": 2422,
+        "ht_control_result": 1622,
+        "ht_control_pct": 66.97,
+        "dm_inc_target": 20680,
+        "dm_inc_result": 688,
+        "dm_inc_rate": 3326.89,
+        "ht_inc_target": 18538,
+        "ht_inc_result": 270,
+        "ht_inc_rate": 1456.47,
+        "pm25_cases": 2221,
+        "pm25_rate": 17078.05
+      },
+      {
+        "district_code": "6710",
+        "district_th": "อำเภอวังโป่ง",
+        "pop_hdc": 19406,
+        "male_hdc": 9317,
+        "female_hdc": 10089,
+        "pop_dopa": null,
+        "age_0_4": 696,
+        "age_5_24": 4977,
+        "age_25_59": 7318,
+        "age_60_plus": 6415,
+        "aging_pct": 33.06,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 344,
+            "female": 352,
+            "total": 696
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 626,
+            "female": 573,
+            "total": 1199
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 729,
+            "female": 742,
+            "total": 1471
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 691,
+            "female": 660,
+            "total": 1351
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 502,
+            "female": 454,
+            "total": 956
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 395,
+            "female": 377,
+            "total": 772
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 364,
+            "female": 286,
+            "total": 650
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 304,
+            "female": 308,
+            "total": 612
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 430,
+            "female": 381,
+            "total": 811
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 550,
+            "female": 560,
+            "total": 1110
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 730,
+            "female": 867,
+            "total": 1597
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 765,
+            "female": 1001,
+            "total": 1766
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 868,
+            "female": 1079,
+            "total": 1947
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 764,
+            "female": 891,
+            "total": 1655
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 574,
+            "female": 704,
+            "total": 1278
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 361,
+            "female": 417,
+            "total": 778
+          },
+          {
+            "band": "80+ ปี",
+            "male": 320,
+            "female": 437,
+            "total": 757
+          }
+        ],
+        "adl_target": 6479,
+        "adl_social": 788,
+        "adl_home": 363,
+        "adl_bed": 234,
+        "adl_assessed": 1385,
+        "dm_control_target": 2425,
+        "dm_control_result": 1158,
+        "dm_control_pct": 47.75,
+        "ht_control_target": 5377,
+        "ht_control_result": 3877,
+        "ht_control_pct": 72.1,
+        "dm_inc_target": 42787,
+        "dm_inc_result": 2138,
+        "dm_inc_rate": 4996.84,
+        "ht_inc_target": 33107,
+        "ht_inc_result": 449,
+        "ht_inc_rate": 1356.21,
+        "pm25_cases": 3186,
+        "pm25_rate": 16417.6
+      },
+      {
+        "district_code": "6711",
+        "district_th": "อำเภอเขาค้อ",
+        "pop_hdc": 29387,
+        "male_hdc": 14246,
+        "female_hdc": 15141,
+        "pop_dopa": null,
+        "age_0_4": 2130,
+        "age_5_24": 9828,
+        "age_25_59": 12713,
+        "age_60_plus": 4716,
+        "aging_pct": 16.05,
+        "pyramid": [
+          {
+            "band": "0-4 ปี",
+            "male": 1123,
+            "female": 1007,
+            "total": 2130
+          },
+          {
+            "band": "5-9 ปี",
+            "male": 1333,
+            "female": 1220,
+            "total": 2553
+          },
+          {
+            "band": "10-14 ปี",
+            "male": 1320,
+            "female": 1316,
+            "total": 2636
+          },
+          {
+            "band": "15-19 ปี",
+            "male": 1261,
+            "female": 1162,
+            "total": 2423
+          },
+          {
+            "band": "20-24 ปี",
+            "male": 1077,
+            "female": 1139,
+            "total": 2216
+          },
+          {
+            "band": "25-29 ปี",
+            "male": 1086,
+            "female": 1197,
+            "total": 2283
+          },
+          {
+            "band": "30-34 ปี",
+            "male": 1059,
+            "female": 978,
+            "total": 2037
+          },
+          {
+            "band": "35-39 ปี",
+            "male": 809,
+            "female": 939,
+            "total": 1748
+          },
+          {
+            "band": "40-44 ปี",
+            "male": 827,
+            "female": 931,
+            "total": 1758
+          },
+          {
+            "band": "45-49 ปี",
+            "male": 787,
+            "female": 834,
+            "total": 1621
+          },
+          {
+            "band": "50-54 ปี",
+            "male": 797,
+            "female": 864,
+            "total": 1661
+          },
+          {
+            "band": "55-59 ปี",
+            "male": 741,
+            "female": 864,
+            "total": 1605
+          },
+          {
+            "band": "60-64 ปี",
+            "male": 695,
+            "female": 941,
+            "total": 1636
+          },
+          {
+            "band": "65-69 ปี",
+            "male": 585,
+            "female": 672,
+            "total": 1257
+          },
+          {
+            "band": "70-74 ปี",
+            "male": 355,
+            "female": 478,
+            "total": 833
+          },
+          {
+            "band": "75-79 ปี",
+            "male": 219,
+            "female": 273,
+            "total": 492
+          },
+          {
+            "band": "80+ ปี",
+            "male": 172,
+            "female": 326,
+            "total": 498
+          }
+        ],
+        "adl_target": 4927,
+        "adl_social": 193,
+        "adl_home": 83,
+        "adl_bed": 41,
+        "adl_assessed": 317,
+        "dm_control_target": 1751,
+        "dm_control_result": 866,
+        "dm_control_pct": 49.46,
+        "ht_control_target": 4038,
+        "ht_control_result": 2474,
+        "ht_control_pct": 61.27,
+        "dm_inc_target": 54055,
+        "dm_inc_result": 1715,
+        "dm_inc_rate": 3172.69,
+        "ht_inc_target": 41431,
+        "ht_inc_result": 375,
+        "ht_inc_rate": 905.12,
+        "pm25_cases": 3822,
+        "pm25_rate": 13005.75
+      }
+    ]
+  }
 }

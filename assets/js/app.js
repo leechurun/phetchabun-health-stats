@@ -1,34 +1,35 @@
 /**
  * Main Application Controller — Phetchabun Provincial Health Information Center (PHIC)
- * Unifies all 6 data sources: MoPH Open Data, SPD MOPH, กบรส., HDC Phetchabun, Custom Reports, DOPA
+ * - View 1 (Homepage): Strategic Planning Group Health Situation & Demographics Dashboard (excl. budget & projects)
+ * - View 2: Area & Facility Explorer (11 Districts -> 117 Sub-districts -> Health Facilities)
+ * - View 3: Strategic Planning Group Health Indicators & MoPH Open Data (#1 + #4)
+ * - View 4: Key Statistics ("สถิติข้อมูลที่สำคัญ" — Deduplicated 5 tables)
+ * - View 5: Custom Reports (#5)
+ * - View 6: Admin Console (RBAC: Admin / Data Manager)
+ * All timestamps formatted in Thailand TimeZone (Asia/Bangkok · UTC+7).
  */
 import { DEFAULT_CONFIG, TABLE_META } from './config.js';
 import { fetchAllData } from './api.js';
 import {
   getPopulationMap,
-  getLatestPopulation,
   computeT15,
-  computeT55,
-  computeT56,
   computeT72,
   checkCrossTableConsistency,
-  fmtInt,
-  fmtDec,
 } from './calculations.js';
-import { renderOverviewCharts } from './charts.js';
 import { renderStatisticalTable, exportTableCsv, exportAllJson } from './tables.js';
+import { createStrategicDashboard } from './strategic-dashboard.js';
 import { createAreaExplorer } from './area-explorer.js';
-import { createHdcController, renderDataSourcesStrip } from './hdc-dopa.js';
+import { createHdcController } from './hdc-dopa.js';
 import { createCustomReportsController } from './custom-reports.js';
 import { createAdminController } from './admin.js';
+import { formatThaiDateTime } from './time.js';
 
 const state = {
   view: 'overview', // 'overview' | 'area' | 'hdc' | 'tables' | 'custom' | 'admin'
-  activeTable: 't1_5',
+  activeTable: 'strat_vital',
   langMode: localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.LANG) || 'bilingual',
   calcMode: localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.CALC_MODE) || 'auto',
   tableSearch: '',
-  causesYear: 2568,
   mode: 'local',
   syncedAt: '',
   db: null,
@@ -48,18 +49,13 @@ const els = {
     custom: document.getElementById('view-custom'),
     admin: document.getElementById('view-admin'),
   },
-  kpiGrid: document.getElementById('kpi-grid'),
-  auditBanner: document.getElementById('cross-check-banner'),
-  overviewSourcesGrid: document.getElementById('overview-sources-grid'),
-  causesYearSelect: document.getElementById('causes-year-select'),
+  overviewRoot: document.getElementById('overview-root'),
   tableTabList: document.getElementById('table-tablist'),
   tableContainer: document.getElementById('statistical-table-container'),
   tableSearchInput: document.getElementById('table-search-input'),
   langModeSelect: document.getElementById('lang-mode-select'),
   calcModeSelect: document.getElementById('calc-mode-select'),
   btnExportCsv: document.getElementById('btn-export-csv'),
-  btnExportJson: document.getElementById('btn-export-json'),
-  btnPrint: document.getElementById('btn-print-report'),
   btnRefresh: document.getElementById('btn-refresh-data'),
   areaRoot: document.getElementById('area-root'),
   hdcRoot: document.getElementById('hdc-root'),
@@ -96,6 +92,18 @@ function setupDialogBehavior(dialog) {
     });
   }
 }
+
+const strategicDashboard = createStrategicDashboard({
+  container: els.overviewRoot,
+  getState: () => state,
+  onJumpToView: (v) => setView(v),
+  onExportJson: () => {
+    if (!state.db) return;
+    exportAllJson(state.db);
+    showToast('ดาวน์โหลดฐานข้อมูล JSON ทั้งหมดเรียบร้อย');
+  },
+  showToast,
+});
 
 const areaExplorer = createAreaExplorer({
   container: els.areaRoot,
@@ -138,7 +146,7 @@ function setView(viewName) {
   });
 
   if (!state.db) return;
-  if (viewName === 'overview') renderOverview();
+  if (viewName === 'overview') strategicDashboard.render();
   else if (viewName === 'area') areaExplorer.render();
   else if (viewName === 'hdc') hdcController.render();
   else if (viewName === 'tables') renderTableView();
@@ -159,89 +167,9 @@ function renderConnectionBadge() {
   }
 }
 
-function renderOverview() {
-  const { db, popMap, calcMode, crossCheck } = state;
-  const pop = getLatestPopulation(db.population);
-  const dopaProv = (db.dopaPopulation || []).find((d) => d.geo_level === 'province');
-  const t15 = computeT15(db.t1_5, popMap, calcMode);
-  const latestVital = t15[t15.length - 1] || {};
-  const prevVital = t15[t15.length - 2] || {};
-  const t55 = computeT55(db.t5_5);
-  const t56 = computeT56(db.t5_6, popMap, calcMode);
-  const subdistrictsCount = (db.geoMaster || []).filter((g) => g.level === 'subdistrict').length;
-  const pubCustomCount = (db.customReports || []).filter(
-    (r) => r.published === true || String(r.published).toUpperCase() === 'TRUE'
-  ).length;
-
-  const birthDiff =
-    latestVital.live_births && prevVital.live_births
-      ? (((latestVital.live_births - prevVital.live_births) / prevVital.live_births) * 100).toFixed(1)
-      : null;
-
-  els.kpiGrid.innerHTML = `
-    <article class="kpi-card">
-      <div class="kpi-label"><span>ประชากรกลางปี / มท.</span><span class="kpi-tag">สป.สธ. / มท.</span></div>
-      <div class="kpi-value">${fmtInt(pop.total)}</div>
-      <div class="kpi-sub">ทะเบียนราษฎร์ มท. ${dopaProv ? fmtInt(dopaProv.total) : '—'} · 11 อำเภอ ${subdistrictsCount} ตำบล</div>
-    </article>
-    <article class="kpi-card">
-      <div class="kpi-label"><span>เกิดมีชีพ / การตาย (${latestVital.year_be || 2568})</span><span class="kpi-tag">T-1.5</span></div>
-      <div class="kpi-value" style="color:var(--accent-birth);">${fmtInt(latestVital.live_births)} <span style="font-size:1rem;color:var(--accent-death);">/ ${fmtInt(latestVital.deaths)}</span></div>
-      <div class="kpi-sub">
-        <span>เกิด ${fmtDec(latestVital.birth_rate)} · ตาย ${fmtDec(latestVital.death_rate)} / พัน</span>
-        ${birthDiff !== null ? `<span class="${Number(birthDiff) >= 0 ? 'delta-up' : 'delta-down'}">${birthDiff}% YoY</span>` : ''}
-      </div>
-    </article>
-    <article class="kpi-card">
-      <div class="kpi-label"><span>สถานพยาบาล & เตียง</span><span class="kpi-tag">กบรส. #3</span></div>
-      <div class="kpi-value">${fmtInt(t55.totals.total_facilities)}</div>
-      <div class="kpi-sub">รพ.รัฐ 12 (1,572 เตียง) · รพ.สต. ${fmtInt(t55.totals.subdistrict_hph)} · คลินิก ${fmtInt(t55.totals.clinic)}</div>
-    </article>
-    <article class="kpi-card">
-      <div class="kpi-label"><span>บุคลากรทางการแพทย์</span><span class="kpi-tag">T-5.6</span></div>
-      <div class="kpi-value">${fmtInt(t56.totals.total_personnel)}</div>
-      <div class="kpi-sub">แพทย์ ${fmtInt(t56.totals.doctors)} (1:${fmtInt(t56.totals.ratio_doctor)}) · พยาบาล ${fmtInt(t56.totals.nurses)}</div>
-    </article>
-    <article class="kpi-card">
-      <div class="kpi-label"><span>ข้อมูลกลุ่มงานยุทธศาสตร์ & รายงานนำเข้าเอง</span><span class="kpi-tag">ยุทธศาสตร์ / #5</span></div>
-      <div class="kpi-value">${(db.hdcKpis || []).length} <span style="font-size:1rem;color:var(--brand-mid);">/ ${pubCustomCount}</span></div>
-      <div class="kpi-sub">ตัวชี้วัดยุทธศาสตร์สุขภาพ ${(db.hdcKpis || []).length} ตัว · รายงานนำเข้าเอง ${pubCustomCount} ชุด</div>
-    </article>
-  `;
-
-  if (crossCheck.passed) {
-    els.auditBanner.className = 'notice-bar ok';
-    els.auditBanner.innerHTML = `
-      <div class="notice-content">
-        <strong>ศูนย์ข้อมูลฯ เชื่อมโยงครบ 6 แหล่งข้อมูล · ผ่านการตรวจสอบข้ามตาราง (T-1.5 ↔ T-7.2 ครบ ${crossCheck.checkedYears.length} ปี)</strong>
-        <span>คลิกเจาะลึกพื้นที่ระดับ <strong>11 อำเภอ → 117 ตำบล → หน่วยบริการสุขภาพ</strong> หรือสร้างรายงานนำเข้าเองได้ทันที</span>
-      </div>
-      <div class="toolbar-actions">
-        <button type="button" class="btn btn-sm" id="btn-jump-area">เจาะลึกอำเภอ/ตำบล →</button>
-        <button type="button" class="btn btn-sm btn-primary" id="btn-jump-custom">รายงานนำเข้าเอง (#5)</button>
-      </div>
-    `;
-  } else {
-    els.auditBanner.className = 'notice-bar warn';
-    els.auditBanner.innerHTML = `
-      <div class="notice-content">
-        <strong>พบรายการแจ้งเตือนความสอดคล้องข้ามตาราง (${crossCheck.issues.length} รายการ)</strong>
-        <span>${crossCheck.issues.map((i) => i.message).join(' | ')}</span>
-      </div>
-      <button type="button" class="btn btn-sm btn-primary" id="btn-jump-admin">แก้ไขในระบบหลังบ้าน</button>
-    `;
-  }
-
-  els.auditBanner.querySelector('#btn-jump-area')?.addEventListener('click', () => setView('area'));
-  els.auditBanner.querySelector('#btn-jump-custom')?.addEventListener('click', () => setView('custom'));
-  els.auditBanner.querySelector('#btn-jump-admin')?.addEventListener('click', () => setView('admin'));
-
-  renderDataSourcesStrip(els.overviewSourcesGrid, db.dataSources || []);
-  renderOverviewCharts(db, popMap, calcMode, state.causesYear);
-}
-
 function renderTableTabs() {
   const keys = Object.keys(TABLE_META);
+  if (!TABLE_META[state.activeTable]) state.activeTable = keys[0];
   els.tableTabList.innerHTML = keys
     .map(
       (k) => `
@@ -291,7 +219,8 @@ async function loadAndRender(silent = false) {
 
     renderConnectionBadge();
     if (els.lastUpdatedLabel) {
-      els.lastUpdatedLabel.textContent = `อัปเดตล่าสุด: ${res.data.config?.lastUpdated || String(res.syncedAt).slice(0, 10)}`;
+      const ts = res.data.config?.lastUpdated || res.syncedAt;
+      els.lastUpdatedLabel.textContent = `อัปเดตล่าสุด: ${formatThaiDateTime(ts)}`;
     }
 
     if (res.mode === 'fallback' && !silent) {
@@ -311,11 +240,6 @@ function bindEvents() {
     btn.addEventListener('click', () => setView(btn.dataset.navView));
   });
 
-  els.causesYearSelect.addEventListener('change', (e) => {
-    state.causesYear = Number(e.target.value);
-    if (state.db) renderOverviewCharts(state.db, state.popMap, state.calcMode, state.causesYear);
-  });
-
   els.langModeSelect.value = state.langMode;
   els.langModeSelect.addEventListener('change', (e) => {
     state.langMode = e.target.value;
@@ -332,7 +256,7 @@ function bindEvents() {
       const t72 = computeT72(state.db.t7_2, state.popMap, state.calcMode);
       state.crossCheck = checkCrossTableConsistency(t15, t72);
     }
-    if (state.view === 'overview') renderOverview();
+    if (state.view === 'overview') strategicDashboard.render();
     if (state.view === 'tables') renderTableView();
   });
 
@@ -346,14 +270,6 @@ function bindEvents() {
     exportTableCsv(state.activeTable, state.db);
     showToast(`ดาวน์โหลดไฟล์ CSV (${TABLE_META[state.activeTable].code}) เรียบร้อย`);
   });
-
-  els.btnExportJson.addEventListener('click', () => {
-    if (!state.db) return;
-    exportAllJson(state.db);
-    showToast('ดาวน์โหลดฐานข้อมูล JSON ทั้งหมดเรียบร้อย');
-  });
-
-  els.btnPrint.addEventListener('click', () => window.print());
 
   els.btnRefresh.addEventListener('click', async () => {
     await loadAndRender(false);

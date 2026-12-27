@@ -1,5 +1,9 @@
 /**
- * Official Bilingual Statistical Table Renderer (T-1.5 to T-7.2) + CSV/JSON Exporter
+ * Key Statistics Table Renderer ("สถิติข้อมูลที่สำคัญ") + CSV/JSON Exporter
+ * Deduplicated:
+ * - strat_vital: Consolidated Strategic Planning Group Vital Stats (replaces overlapping T-1.5 & T-7.2)
+ * - strat_causes: Strategic Planning Group Top 10 Leading Causes of Death (replaces overlapping T-5.3)
+ * - t5_4, t5_5, t5_6: Non-overlapping health resource tables (beds, facilities, personnel)
  */
 import { TABLE_META, DEFAULT_CONFIG } from './config.js';
 import {
@@ -11,7 +15,9 @@ import {
   fmtInt,
   fmtDec,
   num,
+  round2,
 } from './calculations.js';
+import { getThaiDateStr } from './time.js';
 
 function esc(val) {
   return String(val ?? '')
@@ -44,7 +50,10 @@ function renderFootnotes(meta, langMode) {
   `;
 }
 
-function renderReportHeader(meta, langMode, extraBadge = '') {
+function renderReportHeader(meta, langMode) {
+  const badge = meta.sourceBadge
+    ? `<span class="pill-status ${meta.code.startsWith('STRAT') ? 'ok' : 'info'}">${esc(meta.sourceBadge)}</span>`
+    : '';
   return `
     <div class="report-header-block">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:0.75rem;flex-wrap:wrap;">
@@ -52,14 +61,14 @@ function renderReportHeader(meta, langMode, extraBadge = '') {
           ${langMode !== 'en' ? `<div class="report-title-th">${esc(meta.titleTh)}</div>` : ''}
           ${langMode !== 'th' ? `<div class="report-title-en">${esc(meta.titleEn)}</div>` : ''}
         </div>
-        ${extraBadge}
+        ${badge}
       </div>
     </div>
   `;
 }
 
 /**
- * Render selected statistical table into target container
+ * Render selected deduplicated statistical table into target container
  */
 export function renderStatisticalTable(container, tableKey, db, popMap, options = {}) {
   const { langMode = 'bilingual', calcMode = 'auto', search = '', yearFilter = 'all' } = options;
@@ -69,11 +78,27 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
 
   let html = '';
 
-  if (tableKey === 't1_5') {
-    const rows = computeT15(db.t1_5, popMap, calcMode).filter(
-      (r) => !q || String(r.year_be).includes(q) || String(r.year_ce).includes(q)
-    );
-    const captionId = 'cap-t15';
+  if (tableKey === 'strat_vital') {
+    // Consolidated single-source-of-truth Vital Stats (merges T-1.5 rates/infant/maternal + T-7.2 male/female split)
+    const t15Rows = computeT15(db.t1_5 || [], popMap, calcMode);
+    const t72Map = new Map(computeT72(db.t7_2 || [], popMap, calcMode).map((r) => [r.year_be, r]));
+    const rows = t15Rows
+      .map((r) => {
+        const s = t72Map.get(r.year_be) || {};
+        const natGrowth =
+          r.birth_rate !== null && r.death_rate !== null ? round2(r.birth_rate - r.death_rate) : null;
+        return {
+          ...r,
+          births_male: s.births_male ?? '',
+          births_female: s.births_female ?? '',
+          deaths_male: s.deaths_male ?? '',
+          deaths_female: s.deaths_female ?? '',
+          natural_growth_rate: natGrowth,
+        };
+      })
+      .filter((r) => !q || String(r.year_be).includes(q) || String(r.year_ce).includes(q));
+
+    const captionId = 'cap-strat-vital';
     html = `
       ${renderReportHeader(meta, langMode)}
       <div tabindex="0" role="region" aria-labelledby="${captionId}" class="table-wrapper">
@@ -82,39 +107,49 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
           <thead>
             <tr>
               <th rowspan="2">${label('ปี (พ.ศ.)', 'Year (B.E.)', langMode)}</th>
-              <th colspan="4">${label('จำนวน (คน)', 'Number (Persons)', langMode)}</th>
-              <th colspan="4">${label('อัตรา', 'Rate', langMode)}</th>
-              <th rowspan="2">${label('ปี ค.ศ.', 'Year (C.E.)', langMode)}</th>
+              <th colspan="3">${label('เกิดมีชีพ (คน)', 'Live Births', langMode)}</th>
+              <th colspan="3">${label('การตาย (คน)', 'Deaths', langMode)}</th>
+              <th rowspan="2">${label('ทารกตาย', 'Infant', langMode)}</th>
+              <th rowspan="2">${label('มารดาตาย', 'Maternal', langMode)}</th>
+              <th colspan="5">${label('อัตราสำคัญ (ฐานกลุ่มงานยุทธศาสตร์)', 'Key Vital Rates', langMode)}</th>
             </tr>
             <tr>
-              <th>${label('เกิดมีชีพ', 'Live births', langMode)}</th>
-              <th>${label('ตาย', 'Deaths', langMode)}</th>
-              <th>${label('ทารกตาย', 'Infant mortality', langMode)}</th>
-              <th>${label('มารดาตาย', 'Maternal mortality', langMode)}</th>
-              <th>${label('เกิด 1/', 'Crude birth', langMode)}</th>
-              <th>${label('ตาย 1/', 'Crude death', langMode)}</th>
-              <th>${label('ทารกตาย 2/', 'Infant mortality', langMode)}</th>
-              <th>${label('มารดาตาย 3/', 'Maternal mortality', langMode)}</th>
+              <th>${label('รวม', 'Total', langMode)}</th>
+              <th>${label('ชาย', 'Male', langMode)}</th>
+              <th>${label('หญิง', 'Female', langMode)}</th>
+              <th>${label('รวม', 'Total', langMode)}</th>
+              <th>${label('ชาย', 'Male', langMode)}</th>
+              <th>${label('หญิง', 'Female', langMode)}</th>
+              <th>${label('เกิด 1/', 'Birth', langMode)}</th>
+              <th>${label('ตาย 1/', 'Death', langMode)}</th>
+              <th>${label('เพิ่มธรรมชาติ 1/', 'Nat. Growth', langMode)}</th>
+              <th>${label('ทารกตาย 2/', 'IMR', langMode)}</th>
+              <th>${label('มารดาตาย 3/', 'MMR', langMode)}</th>
             </tr>
           </thead>
           <tbody>
             ${rows
               .map((r) => {
                 const flag = r.hasDiscrepancy
-                  ? `<span class="cell-flag" title="ไฟล์ต้นฉบับใช้ *100 ได้ ${fmtDec(r.infant_mortality_rate_reported)} แต่มาตรฐานต่อเกิดมีชีพ 1,000 คน = ${fmtDec(r.calc_infant_rate)}">${calcMode === 'auto' ? 'แก้สูตรแล้ว' : 'สูตรต้นฉบับ'}</span>`
+                  ? `<span class="cell-flag" title="แก้สูตรอัตราทารกตายให้เป็นต่อการเกิดมีชีพ 1,000 คน">${calcMode === 'auto' ? 'แก้สูตรแล้ว' : 'สูตรต้นฉบับ'}</span>`
                   : '';
+                const ngColor = r.natural_growth_rate !== null && r.natural_growth_rate < 0 ? 'color:var(--accent-death);font-weight:700;' : 'color:var(--accent-birth);font-weight:700;';
                 return `
                   <tr>
-                    <th scope="row">${esc(r.year_be)}</th>
-                    <td class="num">${fmtInt(r.live_births)}</td>
-                    <td class="num">${fmtInt(r.deaths)}</td>
+                    <th scope="row">${esc(r.year_be)} <span class="sub-en">(${esc(r.year_ce)})</span></th>
+                    <td class="num"><strong>${fmtInt(r.live_births)}</strong></td>
+                    <td class="num">${fmtInt(r.births_male)}</td>
+                    <td class="num">${fmtInt(r.births_female)}</td>
+                    <td class="num"><strong>${fmtInt(r.deaths)}</strong></td>
+                    <td class="num">${fmtInt(r.deaths_male)}</td>
+                    <td class="num">${fmtInt(r.deaths_female)}</td>
                     <td class="num">${fmtInt(r.infant_deaths)}</td>
                     <td class="num">${fmtInt(r.maternal_deaths)}</td>
                     <td class="num">${fmtDec(r.birth_rate)}</td>
                     <td class="num">${fmtDec(r.death_rate)}</td>
+                    <td class="num" style="${ngColor}">${fmtDec(r.natural_growth_rate)}</td>
                     <td class="num">${fmtDec(r.infant_mortality_rate)}${flag}</td>
                     <td class="num">${fmtDec(r.maternal_mortality_rate)}</td>
-                    <td class="num">${esc(r.year_ce)}</td>
                   </tr>
                 `;
               })
@@ -124,8 +159,8 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
       </div>
       ${renderFootnotes(meta, langMode)}
     `;
-  } else if (tableKey === 't5_3') {
-    const computed = computeT53(db.t5_3, popMap, calcMode);
+  } else if (tableKey === 'strat_causes') {
+    const computed = computeT53(db.t5_3 || [], popMap, calcMode);
     const years = [...new Set(computed.map((r) => r.year_be))].sort((a, b) => a - b);
     const yPrev = years.length >= 2 ? years[years.length - 2] : years[0];
     const yCurr = years[years.length - 1] || 2568;
@@ -161,7 +196,7 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
 
     const totPrev = sumYear(yPrev);
     const totCurr = sumYear(yCurr);
-    const captionId = 'cap-t53';
+    const captionId = 'cap-strat-causes';
 
     html = `
       ${renderReportHeader(meta, langMode)}
@@ -170,8 +205,8 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
           <caption id="${captionId}">${esc(meta.code)} — เปรียบเทียบ พ.ศ. ${yPrev} และ พ.ศ. ${yCurr}</caption>
           <thead>
             <tr>
-              <th rowspan="3">${label('สาเหตุการตาย', 'Causes of Death', langMode)}</th>
-              <th colspan="6">${label('การตาย (คน)', 'Deaths (Persons)', langMode)}</th>
+              <th rowspan="3">${label('สาเหตุการตายสำคัญ', 'Leading Causes of Death', langMode)}</th>
+              <th colspan="6">${label('จำนวนผู้เสียชีวิต (คน)', 'Deaths (Persons)', langMode)}</th>
               <th colspan="6">${label('อัตราตายต่อประชากร 100,000 คน', 'Death rate per 100,000 population', langMode)}</th>
             </tr>
             <tr>
@@ -197,7 +232,7 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
           </thead>
           <tbody>
             <tr class="row-total">
-              <th scope="row">${label('รวมยอด', 'Total', langMode)}</th>
+              <th scope="row">${label('รวมยอดทั้งจังหวัด', 'Provincial Total', langMode)}</th>
               <td class="num">${fmtInt(totPrev.t)}</td>
               <td class="num">${fmtInt(totPrev.m)}</td>
               <td class="num">${fmtInt(totPrev.f)}</td>
@@ -420,7 +455,7 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
               <td class="num">${fmtDec(totals.ratio_dentist)}</td>
               <td class="num">${fmtDec(totals.ratio_pharmacist)}</td>
               <td class="num">${fmtDec(totals.ratio_nurse)}</td>
-              <td class="num">${fmtInt(totals.ratio_technical_nurse)}</td>
+              <td class="num">${fmtDec(totals.ratio_technical_nurse)}</td>
             </tr>
             ${rows
               .map(
@@ -432,78 +467,11 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
                     <td class="num">${fmtInt(r.pharmacists)}</td>
                     <td class="num">${fmtInt(r.nurses)}</td>
                     <td class="num">${fmtInt(r.technical_nurses)}</td>
-                    <td class="num">${fmtDec(r.ratio_doctor)}</td>
-                    <td class="num">${fmtDec(r.ratio_dentist)}</td>
-                    <td class="num">${fmtDec(r.ratio_pharmacist)}</td>
-                    <td class="num">${fmtDec(r.ratio_nurse)}</td>
-                    <td class="num">${r.ratio_technical_nurse ? fmtInt(r.ratio_technical_nurse) : '—'}</td>
-                  </tr>
-                `
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
-      ${renderFootnotes(meta, langMode)}
-    `;
-  } else if (tableKey === 't7_2') {
-    const rows = computeT72(db.t7_2, popMap, calcMode).filter(
-      (r) => !q || String(r.year_be).includes(q) || String(r.year_ce).includes(q)
-    );
-    const captionId = 'cap-t72';
-
-    html = `
-      ${renderReportHeader(meta, langMode)}
-      <div tabindex="0" role="region" aria-labelledby="${captionId}" class="table-wrapper">
-        <table class="stats-table">
-          <caption id="${captionId}">${esc(meta.code)} — ${esc(langMode === 'en' ? meta.titleEn : meta.titleTh)}</caption>
-          <thead>
-            <tr>
-              <th rowspan="3">${label('ปี พ.ศ.', 'Year (B.E.)', langMode)}</th>
-              <th colspan="6">${label('การเกิดมีชีพ', 'Live births', langMode)}</th>
-              <th colspan="6">${label('การตาย', 'Deaths', langMode)}</th>
-              <th rowspan="3">${label('ปี ค.ศ.', 'Year', langMode)}</th>
-            </tr>
-            <tr>
-              <th colspan="3">${label('จำนวน (คน)', 'Number', langMode)}</th>
-              <th colspan="3">${label('อัตราต่อ 1,000 คน', 'Rate / 1,000', langMode)}</th>
-              <th colspan="3">${label('จำนวน (คน)', 'Number', langMode)}</th>
-              <th colspan="3">${label('อัตราต่อ 1,000 คน', 'Rate / 1,000', langMode)}</th>
-            </tr>
-            <tr>
-              <th>${label('รวม', 'Total', langMode)}</th>
-              <th>${label('ชาย', 'Male', langMode)}</th>
-              <th>${label('หญิง', 'Female', langMode)}</th>
-              <th>${label('รวม', 'Total', langMode)}</th>
-              <th>${label('ชาย', 'Male', langMode)}</th>
-              <th>${label('หญิง', 'Female', langMode)}</th>
-              <th>${label('รวม', 'Total', langMode)}</th>
-              <th>${label('ชาย', 'Male', langMode)}</th>
-              <th>${label('หญิง', 'Female', langMode)}</th>
-              <th>${label('รวม', 'Total', langMode)}</th>
-              <th>${label('ชาย', 'Male', langMode)}</th>
-              <th>${label('หญิง', 'Female', langMode)}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows
-              .map(
-                (r) => `
-                  <tr>
-                    <th scope="row">${esc(r.year_be)}</th>
-                    <td class="num">${fmtInt(r.births_total)}</td>
-                    <td class="num">${fmtInt(r.births_male)}</td>
-                    <td class="num">${fmtInt(r.births_female)}</td>
-                    <td class="num">${fmtDec(r.birth_rate_total)}</td>
-                    <td class="num">${fmtDec(r.birth_rate_male)}</td>
-                    <td class="num">${fmtDec(r.birth_rate_female)}</td>
-                    <td class="num">${fmtInt(r.deaths_total)}</td>
-                    <td class="num">${fmtInt(r.deaths_male)}</td>
-                    <td class="num">${fmtInt(r.deaths_female)}</td>
-                    <td class="num">${fmtDec(r.death_rate_total)}</td>
-                    <td class="num">${fmtDec(r.death_rate_male)}</td>
-                    <td class="num">${fmtDec(r.death_rate_female)}</td>
-                    <td class="num">${esc(r.year_ce)}</td>
+                    <td class="num">—</td>
+                    <td class="num">—</td>
+                    <td class="num">—</td>
+                    <td class="num">—</td>
+                    <td class="num">—</td>
                   </tr>
                 `
               )
@@ -518,26 +486,26 @@ export function renderStatisticalTable(container, tableKey, db, popMap, options 
   container.innerHTML = html;
 }
 
-/**
- * Export table records to UTF-8 BOM CSV (Excel-friendly Thai text)
- */
 export function exportTableCsv(tableKey, db) {
-  const rows = db[tableKey] || [];
+  const sourceKey =
+    tableKey === 'strat_vital'
+      ? 't1_5'
+      : tableKey === 'strat_causes'
+      ? 't5_3'
+      : tableKey;
+  const rows = db[sourceKey] || [];
   if (!rows.length) return;
   const headers = Object.keys(rows[0]);
-  const csvEscape = (v) => {
+  const escCsv = (v) => {
     const s = String(v ?? '');
     return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   };
-  const lines = [
-    headers.join(','),
-    ...rows.map((r) => headers.map((h) => csvEscape(r[h])).join(',')),
-  ];
-  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const csv = [headers.join(','), ...rows.map((r) => headers.map((h) => escCsv(r[h])).join(','))].join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `phetchabun_${tableKey}_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `phetchabun_${tableKey}_${getThaiDateStr()}.csv`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -549,7 +517,7 @@ export function exportAllJson(db) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `phetchabun_health_stats_${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `phetchabun_health_stats_${getThaiDateStr()}.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -20,9 +20,22 @@
 
 const SPREADSHEET_ID = '1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0';
 const PROVINCE_CODE = '67';
+const TIMEZONE = 'Asia/Bangkok';
 const PASSWORD_SALT = 'pbh-stats-v1:';
 const SESSION_TTL_SECONDS = 21600; // 6 hours
 const MOPH_OPENDATA_ENDPOINT = 'https://opendata.moph.go.th/api/report_data';
+
+function nowThaiIso_() {
+  return Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss'+07:00'");
+}
+
+function nowThaiDisplay_() {
+  return Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm');
+}
+
+function todayThai_() {
+  return Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd');
+}
 
 const TABLE_MAP = {
   population: 'Population',
@@ -143,7 +156,7 @@ function appendAudit_(ss, username, action, tableName, recordId, summary) {
   const sheet = ss.getSheetByName('AuditLog');
   if (!sheet) return;
   sheet.appendRow([
-    new Date().toISOString(),
+    nowThaiIso_(),
     username || 'admin',
     action,
     tableName,
@@ -156,7 +169,7 @@ function appendSyncLog_(ss, sourceId, sourceName, endpoint, yearBe, status, rows
   const sheet = ss.getSheetByName('SyncLog');
   if (!sheet) return;
   sheet.appendRow([
-    new Date().toISOString(),
+    nowThaiIso_(),
     sourceId || '',
     sourceName || '',
     endpoint || '',
@@ -247,6 +260,7 @@ function fetchMophOpenDataTable_(tableName, fiscalYear, provinceCode) {
     }
     if (batch.length < limit) break;
     offset += limit;
+    Utilities.sleep(350);
   }
 
   return allRows;
@@ -419,7 +433,7 @@ function doGet(e) {
         provinceCode: PROVINCE_CODE,
         spreadsheetName: ss.getName(),
         spreadsheetId: ss.getId(),
-        timestamp: new Date().toISOString(),
+        timestamp: nowThaiIso_(),
       });
     }
 
@@ -428,7 +442,7 @@ function doGet(e) {
       const syncRows = sheetToObjects_(ss.getSheetByName('SyncLog'));
       return jsonResponse_({
         ok: true,
-        timestamp: new Date().toISOString(),
+        timestamp: nowThaiIso_(),
         data: {
           config: getConfigMap_(ss),
           population: sheetToObjects_(ss.getSheetByName('Population')),
@@ -577,7 +591,7 @@ function doPost(e) {
         }
       }
 
-      const nowIso = new Date().toISOString();
+      const nowIso = nowThaiIso_();
 
       if (existingRow > 0) {
         // Prevent locking out the last active admin
@@ -643,7 +657,7 @@ function doPost(e) {
       for (let i = 1; i < values.length; i++) {
         if (String(values[i][userIdx] || '').trim().toLowerCase() === targetUsername) {
           sheet.getRange(i + 1, passIdx + 1).setValue(newHash);
-          if (updatedIdx >= 0) sheet.getRange(i + 1, updatedIdx + 1).setValue(new Date().toISOString());
+          if (updatedIdx >= 0) sheet.getRange(i + 1, updatedIdx + 1).setValue(nowThaiIso_());
           SpreadsheetApp.flush();
           appendAudit_(ss, session.username, 'SECURITY', 'AdminUsers', targetUsername, 'ผู้ดูแลระบบรีเซ็ตรหัสผ่านให้บัญชี ' + targetUsername);
           return jsonResponse_({ ok: true, username: targetUsername, savedTo: 'google_sheets' });
@@ -875,7 +889,7 @@ function doPost(e) {
           const cell = sheet.getRange(i + 1, passIdx + 1);
           cell.setValue(newHash);
           if (updatedIdx >= 0) {
-            sheet.getRange(i + 1, updatedIdx + 1).setValue(new Date().toISOString());
+            sheet.getRange(i + 1, updatedIdx + 1).setValue(nowThaiIso_());
           }
           SpreadsheetApp.flush();
 
@@ -891,7 +905,7 @@ function doPost(e) {
             ok: true,
             username: session.username,
             savedTo: 'google_sheets',
-            updatedAt: new Date().toISOString(),
+            updatedAt: nowThaiIso_(),
           });
         }
       }

@@ -4,6 +4,7 @@
  */
 import { DEFAULT_CONFIG } from './config.js';
 import { fmtInt, fmtDec, num } from './calculations.js';
+import { formatThaiDateTime, getThaiDateStr } from './time.js';
 
 function esc(v) {
   return String(v ?? '')
@@ -63,7 +64,7 @@ export function renderDataSourcesStrip(container, dataSources = []) {
             <span>รอบอัปเดต: ${esc(src.refresh_cycle || '—')}</span>
           </div>
           <div class="source-foot">
-            <span style="font-size:0.75rem;color:var(--ink-muted);">อัปเดต: ${esc(src.last_synced_at || '—')}</span>
+            <span style="font-size:0.75rem;color:var(--ink-muted);">อัปเดต: ${esc(formatThaiDateTime(src.last_synced_at))}</span>
             ${linkHtml}
           </div>
         </article>
@@ -253,7 +254,7 @@ export function createHdcController({ container, getState, showToast }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `phetchabun_strategic_health_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `phetchabun_strategic_health_${getThaiDateStr()}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();

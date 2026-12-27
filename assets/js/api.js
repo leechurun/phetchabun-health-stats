@@ -4,6 +4,7 @@
  * - Local Preview Mode: uses data/initial-data.json + localStorage until Apps Script URL is set
  */
 import { DEFAULT_CONFIG } from './config.js';
+import { getThaiDateStr, getThaiIsoTimestamp } from './time.js';
 
 const PASSWORD_SALT = 'pbh-stats-v1:';
 const DEFAULT_LOCAL_ADMIN_HASH = '46bbddf33c2870d364901e7421d2893cff3f15fc6c72d15c39ab243e1a16473d'; // phetchabun2569
@@ -132,7 +133,7 @@ function writeLocalDb(db) {
 function appendLocalAudit(db, username, action, tableName, recordId, summary) {
   db.auditLog = db.auditLog || [];
   db.auditLog.unshift({
-    timestamp: new Date().toISOString(),
+    timestamp: getThaiIsoTimestamp(),
     username: username || 'admin',
     action,
     table_name: tableName,
@@ -202,19 +203,25 @@ export async function fetchAllData() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (!json.ok || !json.data) throw new Error(json.error || 'Invalid API payload');
-      return { mode: 'live', syncedAt: json.timestamp || new Date().toISOString(), data: json.data };
+      if (!json.data.strategicSituation) {
+        try {
+          const snap = await fetchInitialSnapshot();
+          if (snap?.strategicSituation) json.data.strategicSituation = snap.strategicSituation;
+        } catch {}
+      }
+      return { mode: 'live', syncedAt: json.timestamp || getThaiIsoTimestamp(), data: json.data };
     } catch (err) {
       const fallback = readLocalDb() || (await fetchInitialSnapshot());
-      return { mode: 'fallback', error: err.message, syncedAt: new Date().toISOString(), data: fallback };
+      return { mode: 'fallback', error: err.message, syncedAt: getThaiIsoTimestamp(), data: fallback };
     }
   }
 
   let local = readLocalDb();
-  if (!local || !local.dataSources || !local.geoMaster) {
+  if (!local || !local.dataSources || !local.geoMaster || !local.strategicSituation) {
     local = await fetchInitialSnapshot();
     writeLocalDb(local);
   }
-  return { mode: 'local', syncedAt: local.config?.lastUpdated || new Date().toISOString(), data: local };
+  return { mode: 'local', syncedAt: local.config?.lastUpdated || getThaiIsoTimestamp(), data: local };
 }
 
 export async function loginAdmin(username, password) {
@@ -301,7 +308,7 @@ export async function upsertAdminUser(userPayload) {
   const users = readLocalUsers();
   const idx = users.findIndex((u) => String(u.username).trim().toLowerCase() === username);
   const activeAdmins = users.filter((u) => u.active !== false && isAdminRole(u.role)).length;
-  const nowIso = new Date().toISOString();
+  const nowIso = getThaiIsoTimestamp();
 
   if (idx >= 0) {
     const prev = users[idx];
@@ -369,7 +376,7 @@ export async function resetAdminUserPassword(username, newPassword) {
   const idx = users.findIndex((u) => String(u.username).trim().toLowerCase() === target);
   if (idx === -1) throw new Error(`ไม่พบบัญชีผู้ใช้ ${target}`);
   users[idx].password_sha256 = await sha256Hex(PASSWORD_SALT + newPassword);
-  users[idx].updated_at = new Date().toISOString();
+  users[idx].updated_at = getThaiIsoTimestamp();
   writeLocalUsers(users);
   if (target === 'admin') localStorage.setItem('pbh_stats_local_pw_hash', users[idx].password_sha256);
   const db = readLocalDb();
@@ -431,7 +438,7 @@ export async function upsertRecord(tableKey, record, summary) {
 
   db[tableKey] = list;
   db.config = db.config || {};
-  db.config.lastUpdated = new Date().toISOString().slice(0, 10);
+  db.config.lastUpdated = getThaiDateStr();
   appendLocalAudit(
     db,
     session.user?.username,
@@ -456,7 +463,7 @@ export async function deleteRecord(tableKey, recordId) {
   const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
   db[tableKey] = (db[tableKey] || []).filter((item) => String(item[keyField]) !== String(recordId));
   db.config = db.config || {};
-  db.config.lastUpdated = new Date().toISOString().slice(0, 10);
+  db.config.lastUpdated = getThaiDateStr();
   appendLocalAudit(db, session.user?.username, 'DELETE', tableKey, recordId, `ลบข้อมูลรหัส ${recordId}`);
   writeLocalDb(db);
   return { ok: true, deletedId: recordId };
@@ -501,7 +508,7 @@ export async function bulkImportRecords(tableKey, records, meta = {}) {
   db[tableKey] = list;
   db.syncLog = db.syncLog || [];
   db.syncLog.unshift({
-    timestamp: new Date().toISOString(),
+    timestamp: getThaiIsoTimestamp(),
     source_id: meta.sourceId || 'src-05',
     source_name: meta.sourceName || tableKey,
     endpoint: 'CSV_BULK_IMPORT',
@@ -556,7 +563,7 @@ export async function changeAdminPassword(currentPassword, newPassword) {
   }
   const nextHash = await sha256Hex(PASSWORD_SALT + newPassword);
   users[idx].password_sha256 = nextHash;
-  users[idx].updated_at = new Date().toISOString();
+  users[idx].updated_at = getThaiIsoTimestamp();
   writeLocalUsers(users);
   if (targetUser === 'admin') {
     localStorage.setItem('pbh_stats_local_pw_hash', nextHash);
