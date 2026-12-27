@@ -1,7 +1,7 @@
 /**
- * Dual-Mode Data & Backend API Layer
- * - Live Mode: connects directly to Google Sheets via Google Apps Script Web App URL
- * - Local Preview Mode: uses data/initial-data.json + localStorage until Apps Script URL is configured
+ * Dual-Mode Data & Backend API Layer (PHIC 6-Source Hub)
+ * - Live Mode: connects directly to Google Sheets + MoPH Open Data via Apps Script
+ * - Local Preview Mode: uses data/initial-data.json + localStorage until Apps Script URL is set
  */
 import { DEFAULT_CONFIG } from './config.js';
 
@@ -23,11 +23,8 @@ export function getApiUrl() {
 
 export function setApiUrl(url) {
   const cleaned = String(url || '').trim();
-  if (cleaned) {
-    localStorage.setItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL, cleaned);
-  } else {
-    localStorage.removeItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL);
-  }
+  if (cleaned) localStorage.setItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL, cleaned);
+  else localStorage.removeItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL);
 }
 
 export function isLiveMode() {
@@ -44,11 +41,8 @@ export function getSession() {
 }
 
 export function saveSession(session) {
-  if (session) {
-    sessionStorage.setItem(DEFAULT_CONFIG.STORAGE_KEYS.SESSION, JSON.stringify(session));
-  } else {
-    sessionStorage.removeItem(DEFAULT_CONFIG.STORAGE_KEYS.SESSION);
-  }
+  if (session) sessionStorage.setItem(DEFAULT_CONFIG.STORAGE_KEYS.SESSION, JSON.stringify(session));
+  else sessionStorage.removeItem(DEFAULT_CONFIG.STORAGE_KEYS.SESSION);
 }
 
 async function fetchInitialSnapshot() {
@@ -82,14 +76,11 @@ async function postAppsScript(payload) {
   if (!url) throw new Error('ยังไม่ได้ตั้งค่า Apps Script Web App URL');
   const res = await fetch(url, {
     method: 'POST',
-    // Use text/plain to avoid CORS preflight OPTIONS on Google Apps Script
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload),
     redirect: 'follow',
   });
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status}: ไม่สามารถเชื่อมต่อ Apps Script ได้`);
-  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ไม่สามารถเชื่อมต่อ Apps Script ได้`);
   const json = await res.json();
   if (!json.ok) {
     const err = new Error(json.error || 'การดำเนินการล้มเหลว');
@@ -119,33 +110,19 @@ export async function fetchAllData() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (!json.ok || !json.data) throw new Error(json.error || 'Invalid API payload');
-      return {
-        mode: 'live',
-        syncedAt: json.timestamp || new Date().toISOString(),
-        data: json.data,
-      };
+      return { mode: 'live', syncedAt: json.timestamp || new Date().toISOString(), data: json.data };
     } catch (err) {
-      // Fall back gracefully to local snapshot so public visitors always see data
       const fallback = readLocalDb() || (await fetchInitialSnapshot());
-      return {
-        mode: 'fallback',
-        error: err.message,
-        syncedAt: new Date().toISOString(),
-        data: fallback,
-      };
+      return { mode: 'fallback', error: err.message, syncedAt: new Date().toISOString(), data: fallback };
     }
   }
 
   let local = readLocalDb();
-  if (!local) {
+  if (!local || !local.dataSources || !local.geoMaster) {
     local = await fetchInitialSnapshot();
     writeLocalDb(local);
   }
-  return {
-    mode: 'local',
-    syncedAt: local.config?.lastUpdated || new Date().toISOString(),
-    data: local,
-  };
+  return { mode: 'local', syncedAt: local.config?.lastUpdated || new Date().toISOString(), data: local };
 }
 
 export async function loginAdmin(username, password) {
@@ -155,8 +132,6 @@ export async function loginAdmin(username, password) {
     saveSession(session);
     return session;
   }
-
-  // Local mode verification (same salted SHA-256 as Google Sheets)
   const localHash = localStorage.getItem('pbh_stats_local_pw_hash') || DEFAULT_LOCAL_ADMIN_HASH;
   const candidateHash = await sha256Hex(PASSWORD_SALT + password);
   if (username.trim() !== 'admin' || candidateHash !== localHash) {
@@ -164,7 +139,7 @@ export async function loginAdmin(username, password) {
   }
   const session = {
     token: 'local-' + Date.now(),
-    user: { username: 'admin', display_name: 'ผู้ดูแลระบบ สสจ.เพชรบูรณ์ (Local Preview)', role: 'superadmin' },
+    user: { username: 'admin', display_name: 'ผู้ดูแลศูนย์ข้อมูล สสจ.เพชรบูรณ์ (Local)', role: 'superadmin' },
     mode: 'local',
   };
   saveSession(session);
@@ -176,9 +151,7 @@ export async function logoutAdmin() {
   if (isLiveMode() && session?.token && session.mode === 'live') {
     try {
       await postAppsScript({ action: 'logout', token: session.token });
-    } catch {
-      // Ignore network errors on logout
-    }
+    } catch {}
   }
   saveSession(null);
 }
@@ -188,28 +161,20 @@ export async function upsertRecord(tableKey, record, summary) {
   if (!session) throw new Error('กรุณาเข้าสู่ระบบผู้ดูแลก่อนบันทึกข้อมูล');
 
   if (isLiveMode()) {
-    return postAppsScript({
-      action: 'upsertRow',
-      token: session.token,
-      table: tableKey,
-      record,
-      summary,
-    });
+    return postAppsScript({ action: 'upsertRow', token: session.token, table: tableKey, record, summary });
   }
 
   const db = readLocalDb() || (await fetchInitialSnapshot());
   const list = db[tableKey] || [];
+  const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
   const nextRecord = { ...record };
-  if (!nextRecord.id) {
-    nextRecord.id = `${tableKey}-${Date.now()}`;
-  }
-  const idx = list.findIndex((item) => String(item.id) === String(nextRecord.id));
+  if (!nextRecord[keyField]) nextRecord[keyField] = `${tableKey}-${Date.now()}`;
+
+  const idx = list.findIndex((item) => String(item[keyField]) === String(nextRecord[keyField]));
   const op = idx >= 0 ? 'UPDATE' : 'CREATE';
-  if (idx >= 0) {
-    list[idx] = nextRecord;
-  } else {
-    list.push(nextRecord);
-  }
+  if (idx >= 0) list[idx] = nextRecord;
+  else list.push(nextRecord);
+
   db[tableKey] = list;
   db.config = db.config || {};
   db.config.lastUpdated = new Date().toISOString().slice(0, 10);
@@ -219,8 +184,8 @@ export async function upsertRecord(tableKey, record, summary) {
     username: session.user?.username || 'admin',
     action: op,
     table_name: tableKey,
-    record_id: nextRecord.id,
-    summary: summary || `${op === 'CREATE' ? 'เพิ่มข้อมูล' : 'แก้ไขข้อมูล'} (${nextRecord.id})`,
+    record_id: nextRecord[keyField],
+    summary: summary || `${op === 'CREATE' ? 'เพิ่มข้อมูล' : 'แก้ไขข้อมูล'} (${nextRecord[keyField]})`,
   });
   writeLocalDb(db);
   return { ok: true, operation: op, record: nextRecord };
@@ -231,16 +196,12 @@ export async function deleteRecord(tableKey, recordId) {
   if (!session) throw new Error('กรุณาเข้าสู่ระบบผู้ดูแลก่อนลบข้อมูล');
 
   if (isLiveMode()) {
-    return postAppsScript({
-      action: 'deleteRow',
-      token: session.token,
-      table: tableKey,
-      id: recordId,
-    });
+    return postAppsScript({ action: 'deleteRow', token: session.token, table: tableKey, id: recordId });
   }
 
   const db = readLocalDb() || (await fetchInitialSnapshot());
-  db[tableKey] = (db[tableKey] || []).filter((item) => String(item.id) !== String(recordId));
+  const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
+  db[tableKey] = (db[tableKey] || []).filter((item) => String(item[keyField]) !== String(recordId));
   db.config = db.config || {};
   db.config.lastUpdated = new Date().toISOString().slice(0, 10);
   db.auditLog = db.auditLog || [];
@@ -256,19 +217,87 @@ export async function deleteRecord(tableKey, recordId) {
   return { ok: true, deletedId: recordId };
 }
 
-export async function changeAdminPassword(currentPassword, newPassword) {
+export async function bulkImportRecords(tableKey, records, meta = {}) {
   const session = getSession();
-  if (!session) throw new Error('กรุณาเข้าสู่ระบบก่อน');
+  if (!session) throw new Error('กรุณาเข้าสู่ระบบผู้ดูแลก่อนนำเข้าข้อมูล');
+  if (!Array.isArray(records) || !records.length) throw new Error('ไม่พบแถวข้อมูลสำหรับนำเข้า');
 
   if (isLiveMode()) {
     return postAppsScript({
-      action: 'changePassword',
+      action: 'bulkImportRows',
       token: session.token,
-      currentPassword,
-      newPassword,
+      table: tableKey,
+      records,
+      sourceId: meta.sourceId || 'src-05',
+      sourceName: meta.sourceName || tableKey,
+      yearBe: meta.yearBe || 2568,
     });
   }
 
+  const db = readLocalDb() || (await fetchInitialSnapshot());
+  const list = db[tableKey] || [];
+  const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
+  let inserted = 0;
+  let updated = 0;
+
+  records.forEach((rec, i) => {
+    const item = { ...rec };
+    if (!item[keyField]) item[keyField] = `${tableKey}-imp-${Date.now()}-${i}`;
+    const idx = list.findIndex((x) => String(x[keyField]) === String(item[keyField]));
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...item };
+      updated++;
+    } else {
+      list.push(item);
+      inserted++;
+    }
+  });
+
+  db[tableKey] = list;
+  db.syncLog = db.syncLog || [];
+  db.syncLog.unshift({
+    timestamp: new Date().toISOString(),
+    source_id: meta.sourceId || 'src-05',
+    source_name: meta.sourceName || tableKey,
+    endpoint: 'CSV_BULK_IMPORT',
+    year_be: meta.yearBe || 2568,
+    status: 'SUCCESS',
+    rows_fetched: records.length,
+    message: `เพิ่มใหม่ ${inserted} / อัปเดต ${updated} แถว`,
+  });
+  db.auditLog = db.auditLog || [];
+  db.auditLog.unshift({
+    timestamp: new Date().toISOString(),
+    username: session.user?.username || 'admin',
+    action: 'BULK_IMPORT',
+    table_name: tableKey,
+    record_id: `batch-${records.length}`,
+    summary: `นำเข้า CSV แบบกลุ่ม ${records.length} แถว (${tableKey})`,
+  });
+  writeLocalDb(db);
+  return { ok: true, inserted, updated };
+}
+
+export async function triggerMophOpenDataSync(year = 2569, kpiId = '') {
+  const session = getSession();
+  if (!session) throw new Error('กรุณาเข้าสู่ระบบผู้ดูแลก่อนสั่งซิงค์');
+  if (!isLiveMode()) {
+    throw new Error('การดึงข้อมูลสดจาก opendata.moph.go.th ต้องเชื่อมต่อ Google Apps Script Web App URL ก่อน (เพื่อข้ามข้อจำกัด CORS ของเบราว์เซอร์)');
+  }
+  return postAppsScript({
+    action: 'syncMophOpenData',
+    token: session.token,
+    year,
+    kpiId,
+  });
+}
+
+export async function changeAdminPassword(currentPassword, newPassword) {
+  const session = getSession();
+  if (!session) throw new Error('กรุณาเข้าสู่ระบบก่อน');
+  if (isLiveMode()) {
+    return postAppsScript({ action: 'changePassword', token: session.token, currentPassword, newPassword });
+  }
   const localHash = localStorage.getItem('pbh_stats_local_pw_hash') || DEFAULT_LOCAL_ADMIN_HASH;
   const curHash = await sha256Hex(PASSWORD_SALT + currentPassword);
   if (curHash !== localHash) throw new Error('รหัสผ่านเดิมไม่ถูกต้อง');

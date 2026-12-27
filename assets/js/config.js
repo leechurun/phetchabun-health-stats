@@ -1,15 +1,13 @@
 /**
- * System Configuration — Phetchabun Provincial Public Health Office
- * สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์
- *
- * เมื่อ Deploy ไฟล์ apps-script/Code.gs เป็น Web App แล้ว
- * สามารถนำ URL มาใส่ที่ APPS_SCRIPT_URL ด้านล่าง (หรือตั้งค่าผ่านหน้าหลังบ้านก็ได้)
+ * System Configuration — Phetchabun Provincial Health Information Center (PHIC)
+ * ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์ (รหัสจังหวัด 67 · เขตสุขภาพที่ 2)
  */
 export const DEFAULT_CONFIG = {
   // ใส่ Google Apps Script Web App URL ที่นี่เพื่อให้ทุกเครื่องเชื่อมต่อ Google Sheets อัตโนมัติ
-  // ตัวอย่าง: 'https://script.google.com/macros/s/AKfycb.../exec'
   APPS_SCRIPT_URL: '',
 
+  PROVINCE_CODE: '67',
+  HEALTH_REGION: '2',
   SPREADSHEET_ID: '1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0',
   SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit',
   DRIVE_FOLDER_URL: 'https://drive.google.com/drive/folders/1Oqdedl_IQ4I7GI-xfevSxjicxyt4Bgij',
@@ -17,12 +15,12 @@ export const DEFAULT_CONFIG = {
 
   AGENCY_TH: 'สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์',
   AGENCY_EN: 'Phetchabun Provincial Public Health Office',
-  REPORT_TITLE_TH: 'ระบบรายงานข้อมูลสถิติสาธารณสุขจังหวัดเพชรบูรณ์',
-  REPORT_TITLE_EN: 'Phetchabun Provincial Public Health Statistical Information System',
+  REPORT_TITLE_TH: 'ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์',
+  REPORT_TITLE_EN: 'Phetchabun Provincial Public Health Information Center (PHIC)',
 
   STORAGE_KEYS: {
     API_URL: 'pbh_stats_apps_script_url',
-    LOCAL_DB: 'pbh_stats_local_db_v1',
+    LOCAL_DB: 'pbh_stats_local_db_v2',
     SESSION: 'pbh_stats_admin_session',
     LANG: 'pbh_stats_lang_mode',
     CALC_MODE: 'pbh_stats_calc_mode',
@@ -119,15 +117,15 @@ export const TABLE_META = {
 };
 
 export const DISTRICTS_PHETCHABUN = [
-  { th: 'อำเภอเมืองเพชรบูรณ์', en: 'Mueang Phetchabun District' },
-  { th: 'อำเภอชนแดน', en: 'Chon Daen District' },
-  { th: 'อำเภอหล่มสัก', en: 'Lom Sak District' },
-  { th: 'อำเภอหล่มเก่า', en: 'Lom Kao District' },
-  { th: 'อำเภอวิเชียรบุรี', en: 'Wichian Buri District' },
-  { th: 'อำเภอศรีเทพ', en: 'Si Thep District' },
-  { th: 'อำเภอหนองไผ่', en: 'Nong Phai District' },
-  { th: 'อำเภอบึงสามพัน', en: 'Bueng Sam Phan District' },
-  { th: 'อำเภอน้ำหนาว', en: 'Nam Nao District' },
-  { th: 'อำเภอวังโป่ง', en: 'Wang Pong District' },
-  { th: 'อำเภอเขาค้อ', en: 'Khao Kho District' },
+  { code: '6701', th: 'อำเภอเมืองเพชรบูรณ์', en: 'Mueang Phetchabun District' },
+  { code: '6702', th: 'อำเภอชนแดน', en: 'Chon Daen District' },
+  { code: '6703', th: 'อำเภอหล่มสัก', en: 'Lom Sak District' },
+  { code: '6704', th: 'อำเภอหล่มเก่า', en: 'Lom Kao District' },
+  { code: '6705', th: 'อำเภอวิเชียรบุรี', en: 'Wichian Buri District' },
+  { code: '6706', th: 'อำเภอศรีเทพ', en: 'Si Thep District' },
+  { code: '6707', th: 'อำเภอหนองไผ่', en: 'Nong Phai District' },
+  { code: '6708', th: 'อำเภอบึงสามพัน', en: 'Bueng Sam Phan District' },
+  { code: '6709', th: 'อำเภอน้ำหนาว', en: 'Nam Nao District' },
+  { code: '6710', th: 'อำเภอวังโป่ง', en: 'Wang Pong District' },
+  { code: '6711', th: 'อำเภอเขาค้อ', en: 'Khao Kho District' },
 ];

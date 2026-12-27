@@ -1,75 +1,32 @@
-# ระบบรายงานข้อมูลสถิติสาธารณสุข จังหวัดเพชรบูรณ์ (ฉบับ พ.ศ. 2569)
+# ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์ (PHIC)
 
-ระบบรายงานข้อมูลสถิติสาธารณสุข **ทั้งหน้าบ้าน (Public Dashboard & Official Tables)** และ **หลังบ้าน (Admin CMS)** สำหรับสำนักงานสาธารณสุขจังหวัดเพชรบูรณ์ พัฒนาและเผยแพร่ผ่าน **GitHub Pages** เชื่อมต่อฐานข้อมูล **Google Sheets** ผ่าน **Google Apps Script Web App API** (ใช้งานได้ฟรี 100% ไม่มีค่าเซิร์ฟเวอร์)
+**Phetchabun Provincial Public Health Information Center** — ระบบศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขระดับจังหวัดเพชรบูรณ์ (รหัสจังหวัด `67` · เขตสุขภาพที่ `2`) ครอบคลุม **11 อำเภอ 117 ตำบล และหน่วยบริการสุขภาพทุกสังกัด** พัฒนาและเผยแพร่ผ่าน **GitHub Pages** เชื่อมต่อฐานข้อมูล **Google Sheets (17 แท็บ)** และ **Google Apps Script API**
 
-## ลิงก์สำคัญ
+## ลิงก์เข้าใช้งาน
 - **เว็บไซต์ระบบ (GitHub Pages):** https://leechurun.github.io/phetchabun-health-stats/
-- **ฐานข้อมูล Google Sheets:** https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit
+- **ฐานข้อมูล Google Sheets (17 แท็บ):** https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit
 - **โฟลเดอร์ Google Drive (`service core`):** https://drive.google.com/drive/folders/1Oqdedl_IQ4I7GI-xfevSxjicxyt4Bgij
 
 ---
 
-## ความสามารถของระบบ
-
-### 1. ระบบหน้าบ้าน (Public Portal)
-- **แดชบอร์ดภาพรวม KPI**: ประชากรกลางปี, เกิดมีชีพ, การตาย, จำนวนสถานพยาบาลรวม และบุคลากรทางการแพทย์ พร้อม % เปลี่ยนแปลงรายปี (YoY)
-- **กราฟโต้ตอบได้ (Interactive Charts)**:
-  - แนวโน้มการเกิดมีชีพและการตาย พ.ศ. 2564–2568
-  - 8 อันดับสาเหตุการตายสำคัญจำแนกตามเพศ (สลับดูปี 2567 / 2568)
-  - บุคลากรทางการแพทย์จำแนกราย 11 อำเภอ
-  - การกระจายสถานพยาบาลราย 11 อำเภอ
-- **ตารางสถิติมาตรฐานครบ 6 ตาราง (2 ภาษา ไทย/อังกฤษ)**:
-  - `T-1.5`: จำนวนและอัตราเกิดมีชีพ ตาย ทารกตาย และมารดาตาย (พ.ศ. 2564–2568)
-  - `T-5.3`: การตายจำแนกตามสาเหตุที่สำคัญ และเพศ (พ.ศ. 2567–2568)
-  - `T-5.4`: สถานพยาบาลที่มีเตียง จำนวนเตียง บุคลากร และผู้ป่วยใน/นอก จำแนกตามประเภทและสังกัด
-  - `T-5.5`: สถานพยาบาลจำแนกตามประเภท และ 11 อำเภอ
-  - `T-5.6`: บุคลากรทางการแพทย์ และอัตราส่วนประชากรต่อบุคลากร ราย 11 อำเภอ
-  - `T-7.2`: การเกิดมีชีพ การตาย จำแนกตามเพศ (พ.ศ. 2564–2568)
-- **ตรวจสอบความสอดคล้องข้ามตาราง (Cross-check `T-1.5` ↔ `T-7.2`)** และโหมดสลับระหว่าง **"คำนวณอัตโนมัติ (แก้สูตรคลาดเคลื่อนแล้ว)"** กับ **"ค่าตามไฟล์ Excel ต้นฉบับ"**
-- **ส่งออกข้อมูล**: CSV (รองรับภาษาไทยใน Excel อัตโนมัติด้วย UTF-8 BOM), JSON และพิมพ์รายงาน / บันทึก PDF
-
-### 2. ระบบหลังบ้าน (Admin Console)
-- **ระบบยืนยันตัวตนผู้ดูแลระบบ** (Salted SHA-256 + Session Token ผ่าน `CacheService` ของ Apps Script)
-  - บัญชีเริ่มต้น: `admin` / `phetchabun2569` *(แนะนำให้เปลี่ยนรหัสผ่านในหน้าตั้งค่าหลังใช้งานจริง)*
-- **จัดการข้อมูล CRUD ครบทุกตาราง** (เพิ่มปีใหม่ แก้ไข หรือลบข้อมูลได้จากหน้าเว็บ) พร้อมคำนวณอัตราและยอดรวมให้ดูแบบเรียลไทม์ขณะกรอก
-- **ซิงค์ความสอดคล้องข้ามตาราง `T-1.5` → `T-7.2`** ในคลิกเดียว
-- **Audit Log** บันทึกประวัติการเพิ่ม แก้ไข ลบ และการเข้าสู่ระบบทุกครั้งลงแท็บ `AuditLog` ใน Google Sheets
+## แหล่งข้อมูลที่เชื่อมโยงครบทั้ง 6 แหล่ง
+1. **ระบบบัญชีข้อมูลเปิดภาครัฐ MoPH Open Data** (`https://opendata.moph.go.th/`) — รองรับการดึงอัตโนมัติผ่าน Apps Script (`POST /api/report_data`, `province: "67"`, pagination 1,000 แถว, ตั้งเวลาซิงค์ทุกวัน 06:00 น.)
+2. **รายงานสถิติและทรัพยากรสาธารณสุข กองยุทธศาสตร์และแผนงาน สป.สธ.** (`https://spd.moph.go.th/`) — ตารางมาตรฐาน 2 ภาษาครบ 6 ตาราง (`T-1.5`, `T-5.3`, `T-5.4`, `T-5.5`, `T-5.6`, `T-7.2`) พร้อมตรวจสอบสูตรคำนวณและ Cross-check `T-1.5 ↔ T-7.2`
+3. **กบรส. (กองบริหารการสาธารณสุข)** — ทะเบียนโรงพยาบาลและหน่วยบริการสุขภาพ (`HealthFacilities` — รหัส 5 หลัก HCODE, ระดับบริการ S/M1/M2/F1-F3/ปฐมภูมิ, จำนวนเตียงตามกรอบ/เตียงจริง, สังกัด) พร้อมนำเข้า CSV รพ.สต. ครบ 155 แห่ง
+4. **HDC จังหวัดเพชรบูรณ์** (`https://pbn.hdc.moph.go.th/`) — ตัวชี้วัดสุขภาพสำคัญรายหมวดยุทธศาสตร์ (`HDC_KPIs` — NCDs, แม่และเด็ก, วัณโรค, EPI, ผู้สูงอายุ, สุขภาพจิต) ผูก `tableName` ตรงกับ MoPH Open Data
+5. **ข้อมูลนำเข้าเองโดยหน่วยงาน (Custom Reports)** — คลังรายงานที่ **เพิ่ม ลบ แก้ไขรายงานได้อิสระ** ทั้งโครงสร้างคอลัมน์ แถวข้อมูล และอัปโหลด/วางไฟล์ CSV พร้อมเผยแพร่หน้าบ้านทันที
+6. **สำนักทะเบียนราษฎร์ กระทรวงมหาดไทย (DOPA)** (`https://stat.bora.dopa.go.th/`) — ฐานรหัสพื้นที่จังหวัดเพชรบูรณ์ครบ **11 อำเภอ (`6701`–`6711`) และ 117 ตำบล (`670101`–`671107`)** พร้อมประชากรทะเบียนราษฎร์และนำเข้า CSV เพิ่มเติมได้
 
 ---
 
-## วิธีเปิดใช้งานการเชื่อมต่อ Google Sheets แบบเรียลไทม์ 2 ทาง (ใช้เวลา ~1 นาที)
+## โครงสร้างฐานข้อมูล Google Sheets (17 แท็บ)
+- **ตารางมาตรฐาน สป.สธ.:** `T1_5_VitalStats`, `T5_3_CausesOfDeath`, `T5_4_HospitalsByType`, `T5_5_FacilitiesByDistrict`, `T5_6_PersonnelByDistrict`, `T7_2_BirthsDeathsBySex`, `Population`
+- **ศูนย์ข้อมูล 6 แหล่งและพื้นที่:** `DataSources`, `GeoMaster` (128 แถว: 11 อำเภอ + 117 ตำบล), `HealthFacilities` (กบรส.), `HDC_KPIs` (HDC/Open Data), `DOPA_Population` (มท.), `CustomReports` (รายงานนำเข้าเอง), `SyncLog`
+- **ระบบและการควบคุม:** `Config`, `AdminUsers` (บัญชีเริ่มต้น `admin` / `phetchabun2569`), `AuditLog`
 
-หน้าเว็บสามารถใช้งานได้ทันทีด้วยข้อมูลตั้งต้นปี 2569 แต่หากต้องการให้บันทึกและดึงข้อมูลจาก **Google Sheets** จริงแบบเรียลไทม์ ให้ทำตาม 5 ขั้นตอนนี้เพียงครั้งเดียว:
-
-1. เปิดไฟล์ฐานข้อมูล [Google Sheets DB](https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit)
-2. ไปที่เมนู **ส่วนขยาย (Extensions) → Apps Script**
-3. คัดลอกโค้ดทั้งหมดจากไฟล์ [`apps-script/Code.gs`](./apps-script/Code.gs) ไปวางแทนที่โค้ดเดิม แล้วกดบันทึก (`Ctrl+S`)
-4. กด **ทำให้ใช้งานได้ (Deploy) → การทำให้ใช้งานได้รายการใหม่ (New deployment)**
-   - ประเภท: **เว็บแอป (Web app)**
-   - ดำเนินการในฐานะ (Execute as): **ฉัน (Me)**
-   - ผู้ที่มีสิทธิ์เข้าถึง (Who has access): **ทุกคน (Anyone)**
-   - กด **Deploy** และอนุญาตสิทธิ์เข้าถึง Google Sheets
-5. คัดลอก **Web App URL** (`https://script.google.com/macros/s/.../exec`) ไปวางที่ใดที่หนึ่งต่อไปนี้:
-   - **ใช้เฉพาะเครื่องนี้ทันที:** เข้าเมนู **ระบบหลังบ้าน → เชื่อมต่อ Google Sheets & ตั้งค่า** แล้ววาง URL และกดบันทึก
-   - **ให้ทุกเครื่องเชื่อมต่ออัตโนมัติ:** นำ URL ไปใส่ที่ตัวแปร `APPS_SCRIPT_URL` ในไฟล์ [`assets/js/config.js`](./assets/js/config.js) แล้ว commit ขึ้น GitHub (GitHub Actions จะ deploy ให้อัตโนมัติภายใน ~30 วินาที)
-
----
-
-## โครงสร้างโปรเจกต์
-```text
-phetchabun-health-stats/
-├── .github/workflows/deploy-pages.yml   # Auto-deploy ขึ้น GitHub Pages
-├── apps-script/Code.gs                  # Backend API สำหรับวางใน Google Apps Script
-├── assets/
-│   ├── css/styles.css                   # ระบบดีไซน์ Responsive + Print CSS
-│   └── js/
-│       ├── config.js                    # ค่าตั้งต้นและ Metadata ตารางสถิติ
-│       ├── api.js                       # ตัวเชื่อมต่อ Dual-Mode (Live Apps Script / Local Preview)
-│       ├── calculations.js              # เครื่องมือคำนวณอัตราและ Cross-check T-1.5 <-> T-7.2
-│       ├── charts.js                    # กราฟแดชบอร์ด (Chart.js)
-│       ├── tables.js                    # ตารางสถิติ 2 ภาษาทั้ง 6 ตาราง + Export CSV/JSON
-│       ├── admin.js                     # ระบบหลังบ้าน CRUD, Audit Log และ Setup Wizard
-│       └── app.js                       # ตัวควบคุมหลักของแอปพลิเคชัน
-├── data/initial-data.json               # ข้อมูลตั้งต้นที่นำเข้าจากไฟล์ Excel 2569
-└── index.html                           # หน้าหลักของระบบ
-```
+## วิธีเปิดใช้งาน Google Sheets Live Sync & Auto-Sync 06:00 น.
+1. เปิดฐานข้อมูล Google Sheets → เมนู **ส่วนขยาย (Extensions) → Apps Script**
+2. นำโค้ดจากไฟล์ [`apps-script/Code.gs`](./apps-script/Code.gs) ไปวางทับแล้วบันทึก
+3. กด **Deploy → New deployment → Web app** (Execute as: **Me**, Who has access: **Anyone**)
+4. นำ Web App URL ไปวางในเมนู **ระบบหลังบ้าน → ตั้งค่า Apps Script & รหัสผ่าน** (หรือใส่ใน `assets/js/config.js`)
+5. *(ทางเลือก)* ในหน้า Apps Script เลือกรันฟังก์ชัน `setupDailyAutoSyncTrigger` 1 ครั้ง เพื่อเปิดระบบซิงค์ MoPH Open Data อัตโนมัติทุกวันเวลา 06:00 น.

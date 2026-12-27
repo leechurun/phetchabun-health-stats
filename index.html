@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ระบบรายงานข้อมูลสถิติสาธารณสุข | สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์</title>
-  <meta name="description" content="ระบบรายงานข้อมูลสถิติสาธารณสุขจังหวัดเพชรบูรณ์ (หน้าบ้านและหลังบ้าน) ครอบคลุมตาราง T-1.5, T-5.3, T-5.4, T-5.5, T-5.6 และ T-7.2 เชื่อมต่อฐานข้อมูล Google Sheets">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B5D4B'/%3E%3Cpath d='M5 17h5l3-8 5 14 3-6h6' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์ | สสจ.เพชรบูรณ์</title>
+  <meta name="description" content="ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขระดับจังหวัดเพชรบูรณ์ ครอบคลุม 11 อำเภอ 117 ตำบล หน่วยบริการสุขภาพ เชื่อมโยง 6 แหล่งข้อมูล (MoPH Open Data, สป.สธ., กบรส., HDC เพชรบูรณ์, รายงานนำเข้าเอง และสำนักทะเบียนราษฎร์ มท.)">
+  <link rel="icon" type="image/png" href="./assets/img/logo_MOPH.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,28 +19,26 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-lockup">
-        <div class="brand-emblem" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2v20M2 12h20" opacity="0.28"/>
-            <path d="M3 13h4l2.5-6 4 12 2.5-6H21"/>
-          </svg>
-        </div>
+        <img
+          src="./assets/img/logo_MOPH.png"
+          alt="ตรากระทรวงสาธารณสุข สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์"
+          class="brand-logo"
+          width="44"
+          height="44"
+        >
         <div class="brand-text">
-          <div class="brand-title">สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์</div>
-          <div class="brand-subtitle">Phetchabun Provincial Public Health Statistical Portal</div>
+          <div class="brand-title">ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุข จ.เพชรบูรณ์</div>
+          <div class="brand-subtitle">Phetchabun Provincial Health Information Center (PHIC · เขตสุขภาพที่ 2)</div>
         </div>
       </div>
 
       <nav class="main-nav" aria-label="เมนูหลัก">
-        <button type="button" id="nav-overview" class="nav-btn" data-nav-view="overview" aria-current="page">
-          ภาพรวมสถิติ
-        </button>
-        <button type="button" id="nav-tables" class="nav-btn" data-nav-view="tables">
-          ตารางสถิติ (6 ตาราง)
-        </button>
-        <button type="button" id="nav-admin" class="nav-btn" data-nav-view="admin">
-          ระบบหลังบ้าน (Admin)
-        </button>
+        <button type="button" id="nav-overview" class="nav-btn" data-nav-view="overview" aria-current="page">ภาพรวมจังหวัด</button>
+        <button type="button" id="nav-area" class="nav-btn" data-nav-view="area">พื้นที่ & หน่วยบริการ</button>
+        <button type="button" id="nav-hdc" class="nav-btn" data-nav-view="hdc">ตัวชี้วัด HDC</button>
+        <button type="button" id="nav-tables" class="nav-btn" data-nav-view="tables">ตาราง สป.สธ. (6)</button>
+        <button type="button" id="nav-custom" class="nav-btn" data-nav-view="custom">รายงานนำเข้าเอง</button>
+        <button type="button" id="nav-admin" class="nav-btn" data-nav-view="admin">ระบบหลังบ้าน</button>
       </nav>
 
       <div class="header-meta">
@@ -54,13 +52,13 @@
   </header>
 
   <main class="page-main">
-    <!-- ==================== VIEW 1: PUBLIC OVERVIEW DASHBOARD ==================== -->
+    <!-- ==================== VIEW 1: PROVINCIAL OVERVIEW ==================== -->
     <section id="view-overview" class="view-section" aria-labelledby="overview-heading">
       <div class="page-intro">
         <div>
-          <h1 id="overview-heading">รายงานข้อมูลสถิติสาธารณสุข จังหวัดเพชรบูรณ์ (ฉบับ พ.ศ. 2569)</h1>
+          <h1 id="overview-heading">ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุข จังหวัดเพชรบูรณ์ (รหัสจังหวัด 67)</h1>
           <p class="lead">
-            สรุปข้อมูลการเกิดมีชีพ การตาย สาเหตุการตายสำคัญ สถานพยาบาล และบุคลากรทางการแพทย์ รายอำเภอ (พ.ศ. 2564–2568) เชื่อมต่อฐานข้อมูล Google Sheets
+            บูรณาการข้อมูลครบ 11 อำเภอ 117 ตำบล และหน่วยบริการสุขภาพ จาก 6 แหล่งข้อมูลหลัก: MoPH Open Data, สป.สธ., กบรส., HDC เพชรบูรณ์, รายงานนำเข้าเอง และสำนักทะเบียนราษฎร์ มท.
           </p>
         </div>
         <div class="toolbar-actions">
@@ -69,16 +67,24 @@
         </div>
       </div>
 
-      <div id="kpi-grid" class="kpi-grid" aria-label="ตัวชี้วัดหลัก"></div>
+      <div id="kpi-grid" class="kpi-grid" aria-label="ตัวชี้วัดหลักระดับจังหวัด"></div>
 
       <div id="cross-check-banner" class="notice-bar ok" role="status"></div>
+
+      <section aria-labelledby="sources-heading" style="margin-bottom:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:0.75rem;flex-wrap:wrap;gap:0.5rem;">
+          <h2 id="sources-heading" style="font-size:1.1rem;">ทะเบียนการเชื่อมโยง 6 แหล่งข้อมูลหลัก</h2>
+          <span style="font-size:0.82rem;color:var(--ink-muted);">คลิกเปิดเว็บไซต์ต้นทาง หรือจัดการซิงค์/นำเข้า CSV ได้ที่ระบบหลังบ้าน</span>
+        </div>
+        <div id="overview-sources-grid" class="sources-grid"></div>
+      </section>
 
       <div class="charts-grid">
         <article class="panel col-6">
           <div class="panel-head">
             <div>
               <h2 class="panel-title">แนวโน้มการเกิดมีชีพ และการตาย (พ.ศ. 2564–2568)</h2>
-              <p class="panel-desc">อ้างอิงตาราง 1.5 และตาราง 7.2 — เปรียบเทียบจำนวนคนรายปี</p>
+              <p class="panel-desc">อ้างอิงตาราง 1.5 และตาราง 7.2 (สป.สธ.) — เปรียบเทียบจำนวนคนรายปี</p>
             </div>
           </div>
           <div class="panel-body">
@@ -136,12 +142,22 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 2: OFFICIAL 6 STATISTICAL TABLES ==================== -->
+    <!-- ==================== VIEW 2: AREA & FACILITY EXPLORER (กบรส. #3 + มท. #6) ==================== -->
+    <section id="view-area" class="view-section" hidden aria-label="เจาะลึกพื้นที่และหน่วยบริการสุขภาพ">
+      <div id="area-root"></div>
+    </section>
+
+    <!-- ==================== VIEW 3: HDC KPIs & MoPH OPEN DATA (#1 + #4) ==================== -->
+    <section id="view-hdc" class="view-section" hidden aria-label="ตัวชี้วัดสุขภาพ HDC จังหวัดเพชรบูรณ์">
+      <div id="hdc-root"></div>
+    </section>
+
+    <!-- ==================== VIEW 4: SPD MOPH 6 OFFICIAL TABLES (#2) ==================== -->
     <section id="view-tables" class="view-section" hidden aria-labelledby="tables-heading">
       <div class="page-intro">
         <div>
-          <h2 id="tables-heading" style="font-size:1.45rem;">ตารางรายงานสถิติสาธารณสุขมาตรฐาน (T-1.5 ถึง T-7.2)</h2>
-          <p class="lead">แสดงรูปแบบตารางมาตรฐาน 2 ภาษา พร้อมตัวเลือกตรวจสอบสูตรคำนวณจากประชากรกลางปี และส่งออกไฟล์ CSV สำหรับ Excel</p>
+          <h2 id="tables-heading" style="font-size:1.45rem;">ตารางรายงานสถิติและทรัพยากรสาธารณสุข สป.สธ. (T-1.5 ถึง T-7.2)</h2>
+          <p class="lead">แหล่งข้อมูลที่ 2 (กองยุทธศาสตร์และแผนงาน สป.สธ.) — รูปแบบมาตรฐาน 2 ภาษา พร้อมตรวจสอบสูตรคำนวณและส่งออก CSV</p>
         </div>
       </div>
 
@@ -169,8 +185,13 @@
       <div id="statistical-table-container" class="panel" role="tabpanel"></div>
     </section>
 
-    <!-- ==================== VIEW 3: BACKEND ADMIN WORKSPACE ==================== -->
-    <section id="view-admin" class="view-section" hidden aria-label="ระบบหลังบ้านสำหรับผู้ดูแลระบบ">
+    <!-- ==================== VIEW 5: CUSTOM REPORTS (#5) ==================== -->
+    <section id="view-custom" class="view-section" hidden aria-label="คลังรายงานข้อมูลนำเข้าเอง">
+      <div id="custom-root"></div>
+    </section>
+
+    <!-- ==================== VIEW 6: ADMIN & 6-SOURCE DATA HUB ==================== -->
+    <section id="view-admin" class="view-section" hidden aria-label="ระบบหลังบ้านสำหรับผู้ดูแลศูนย์ข้อมูล">
       <div id="admin-root"></div>
     </section>
   </main>
@@ -178,17 +199,17 @@
   <footer class="site-footer">
     <div class="footer-inner">
       <div>
-        <strong>สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์</strong> · ระบบรายงานสถิติสาธารณสุข (GitHub Pages + Google Sheets)
+        <strong>ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์ (PHIC)</strong> · สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์ (เขตสุขภาพที่ 2)
       </div>
       <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;">
         <span id="footer-last-updated">อัปเดตล่าสุด: —</span>
-        <a href="https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit" target="_blank" rel="noopener noreferrer">Google Sheets DB</a>
+        <a href="https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit" target="_blank" rel="noopener noreferrer">Google Sheets DB (17 แท็บ)</a>
         <a href="https://github.com/leechurun/phetchabun-health-stats" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
       </div>
     </div>
   </footer>
 
-  <!-- Native Modal Dialog for Admin CRUD -->
+  <!-- Native Modal Dialog for Admin CRUD & Custom Report Builder -->
   <dialog id="app-modal" class="modal-dialog" closedby="any" aria-labelledby="modal-title"></dialog>
 
   <!-- Toast Live Region -->
