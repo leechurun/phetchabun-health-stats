@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบรายงานข้อมูลสถิติสาธารณสุข | สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์</title>
+  <meta name="description" content="ระบบรายงานข้อมูลสถิติสาธารณสุขจังหวัดเพชรบูรณ์ (หน้าบ้านและหลังบ้าน) ครอบคลุมตาราง T-1.5, T-5.3, T-5.4, T-5.5, T-5.6 และ T-7.2 เชื่อมต่อฐานข้อมูล Google Sheets">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230B5D4B'/%3E%3Cpath d='M5 17h5l3-8 5 14 3-6h6' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./assets/css/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script type="module" src="./assets/js/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2v20M2 12h20" opacity="0.28"/>
+            <path d="M3 13h4l2.5-6 4 12 2.5-6H21"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์</div>
+          <div class="brand-subtitle">Phetchabun Provincial Public Health Statistical Portal</div>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="เมนูหลัก">
+        <button type="button" id="nav-overview" class="nav-btn" data-nav-view="overview" aria-current="page">
+          ภาพรวมสถิติ
+        </button>
+        <button type="button" id="nav-tables" class="nav-btn" data-nav-view="tables">
+          ตารางสถิติ (6 ตาราง)
+        </button>
+        <button type="button" id="nav-admin" class="nav-btn" data-nav-view="admin">
+          ระบบหลังบ้าน (Admin)
+        </button>
+      </nav>
+
+      <div class="header-meta">
+        <span id="connection-status" class="status-chip local" title="สถานะการเชื่อมต่อฐานข้อมูล Google Sheets">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="connection-status-text">กำลังโหลด...</span>
+        </span>
+        <button type="button" id="btn-refresh-data" class="btn btn-sm" title="โหลดข้อมูลล่าสุด">รีเฟรช</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <!-- ==================== VIEW 1: PUBLIC OVERVIEW DASHBOARD ==================== -->
+    <section id="view-overview" class="view-section" aria-labelledby="overview-heading">
+      <div class="page-intro">
+        <div>
+          <h1 id="overview-heading">รายงานข้อมูลสถิติสาธารณสุข จังหวัดเพชรบูรณ์ (ฉบับ พ.ศ. 2569)</h1>
+          <p class="lead">
+            สรุปข้อมูลการเกิดมีชีพ การตาย สาเหตุการตายสำคัญ สถานพยาบาล และบุคลากรทางการแพทย์ รายอำเภอ (พ.ศ. 2564–2568) เชื่อมต่อฐานข้อมูล Google Sheets
+          </p>
+        </div>
+        <div class="toolbar-actions">
+          <button type="button" id="btn-export-json" class="btn btn-sm">ส่งออก JSON</button>
+          <button type="button" id="btn-print-report" class="btn btn-sm btn-primary">พิมพ์รายงาน / PDF</button>
+        </div>
+      </div>
+
+      <div id="kpi-grid" class="kpi-grid" aria-label="ตัวชี้วัดหลัก"></div>
+
+      <div id="cross-check-banner" class="notice-bar ok" role="status"></div>
+
+      <div class="charts-grid">
+        <article class="panel col-6">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">แนวโน้มการเกิดมีชีพ และการตาย (พ.ศ. 2564–2568)</h2>
+              <p class="panel-desc">อ้างอิงตาราง 1.5 และตาราง 7.2 — เปรียบเทียบจำนวนคนรายปี</p>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="chart-box">
+              <canvas id="chart-vital-trends" aria-label="กราฟแนวโน้มการเกิดมีชีพและการตาย"></canvas>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel col-6">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">สาเหตุการตายสำคัญ จำแนกตามเพศ (ไม่รวม "อื่น ๆ")</h2>
+              <p class="panel-desc">อ้างอิงตาราง 5.3 — 8 อันดับสาเหตุการตายสูงสุด</p>
+            </div>
+            <select id="causes-year-select" class="field-select" aria-label="เลือกปีสาเหตุการตาย">
+              <option value="2568" selected>พ.ศ. 2568 (2025)</option>
+              <option value="2567">พ.ศ. 2567 (2024)</option>
+            </select>
+          </div>
+          <div class="panel-body">
+            <div class="chart-box">
+              <canvas id="chart-causes-death" aria-label="กราฟสาเหตุการตายสำคัญจำแนกตามเพศ"></canvas>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel col-6">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">บุคลากรทางการแพทย์ รายอำเภอ (พ.ศ. 2568)</h2>
+              <p class="panel-desc">อ้างอิงตาราง 5.6 — แพทย์ ทันตแพทย์ เภสัชกร และพยาบาล (11 อำเภอ)</p>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="chart-box tall">
+              <canvas id="chart-district-personnel" aria-label="กราฟบุคลากรทางการแพทย์รายอำเภอ"></canvas>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel col-6">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">การกระจายสถานพยาบาล รายอำเภอ (ปีงบประมาณ 2568)</h2>
+              <p class="panel-desc">อ้างอิงตาราง 5.5 — รพ.สต., คลินิก และโรงพยาบาล/ศูนย์บริการสาธารณสุข</p>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="chart-box tall">
+              <canvas id="chart-district-facilities" aria-label="กราฟสถานพยาบาลรายอำเภอ"></canvas>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: OFFICIAL 6 STATISTICAL TABLES ==================== -->
+    <section id="view-tables" class="view-section" hidden aria-labelledby="tables-heading">
+      <div class="page-intro">
+        <div>
+          <h2 id="tables-heading" style="font-size:1.45rem;">ตารางรายงานสถิติสาธารณสุขมาตรฐาน (T-1.5 ถึง T-7.2)</h2>
+          <p class="lead">แสดงรูปแบบตารางมาตรฐาน 2 ภาษา พร้อมตัวเลือกตรวจสอบสูตรคำนวณจากประชากรกลางปี และส่งออกไฟล์ CSV สำหรับ Excel</p>
+        </div>
+      </div>
+
+      <div id="table-tablist" class="table-tabs-bar" role="tablist" aria-label="เลือกตารางสถิติ"></div>
+
+      <div class="table-controls">
+        <div class="control-group">
+          <input id="table-search-input" type="search" class="field-input" placeholder="ค้นหาอำเภอ, ปี หรือสาเหตุ..." aria-label="ค้นหาในตารางสถิติ">
+          <select id="lang-mode-select" class="field-select" aria-label="รูปแบบภาษา">
+            <option value="bilingual">2 ภาษา (ไทย / EN)</option>
+            <option value="th">ภาษาไทยเท่านั้น</option>
+            <option value="en">English Only</option>
+          </select>
+          <select id="calc-mode-select" class="field-select" aria-label="โหมดสูตรคำนวณ">
+            <option value="auto">คำนวณอัตโนมัติ (แก้สูตรคลาดเคลื่อนแล้ว)</option>
+            <option value="reported">ค่าตามไฟล์ Excel ต้นฉบับ</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <button type="button" id="btn-export-csv" class="btn btn-sm">ส่งออก CSV (ตารางนี้)</button>
+          <button type="button" class="btn btn-sm btn-primary" onclick="window.print()">พิมพ์ตารางนี้</button>
+        </div>
+      </div>
+
+      <div id="statistical-table-container" class="panel" role="tabpanel"></div>
+    </section>
+
+    <!-- ==================== VIEW 3: BACKEND ADMIN WORKSPACE ==================== -->
+    <section id="view-admin" class="view-section" hidden aria-label="ระบบหลังบ้านสำหรับผู้ดูแลระบบ">
+      <div id="admin-root"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์</strong> · ระบบรายงานสถิติสาธารณสุข (GitHub Pages + Google Sheets)
+      </div>
+      <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;">
+        <span id="footer-last-updated">อัปเดตล่าสุด: —</span>
+        <a href="https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit" target="_blank" rel="noopener noreferrer">Google Sheets DB</a>
+        <a href="https://github.com/leechurun/phetchabun-health-stats" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Native Modal Dialog for Admin CRUD -->
+  <dialog id="app-modal" class="modal-dialog" closedby="any" aria-labelledby="modal-title"></dialog>
+
+  <!-- Toast Live Region -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
