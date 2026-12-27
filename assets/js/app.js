@@ -203,9 +203,9 @@ function renderOverview() {
       <div class="kpi-sub">แพทย์ ${fmtInt(t56.totals.doctors)} (1:${fmtInt(t56.totals.ratio_doctor)}) · พยาบาล ${fmtInt(t56.totals.nurses)}</div>
     </article>
     <article class="kpi-card">
-      <div class="kpi-label"><span>HDC KPIs & รายงานนำเข้าเอง</span><span class="kpi-tag">HDC / #5</span></div>
+      <div class="kpi-label"><span>ข้อมูลกลุ่มงานยุทธศาสตร์ & รายงานนำเข้าเอง</span><span class="kpi-tag">ยุทธศาสตร์ / #5</span></div>
       <div class="kpi-value">${(db.hdcKpis || []).length} <span style="font-size:1rem;color:var(--brand-mid);">/ ${pubCustomCount}</span></div>
-      <div class="kpi-sub">ตัวชี้วัด HDC ${(db.hdcKpis || []).length} ตัว · รายงานนำเข้าเอง ${pubCustomCount} ชุด</div>
+      <div class="kpi-sub">ตัวชี้วัดยุทธศาสตร์สุขภาพ ${(db.hdcKpis || []).length} ตัว · รายงานนำเข้าเอง ${pubCustomCount} ชุด</div>
     </article>
   `;
 

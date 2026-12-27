@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์ | สสจ.เพชรบูรณ์</title>
-  <meta name="description" content="ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขระดับจังหวัดเพชรบูรณ์ ครอบคลุม 11 อำเภอ 117 ตำบล หน่วยบริการสุขภาพ เชื่อมโยง 6 แหล่งข้อมูล (MoPH Open Data, สป.สธ., กบรส., HDC เพชรบูรณ์, รายงานนำเข้าเอง และสำนักทะเบียนราษฎร์ มท.)">
+  <meta name="description" content="ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขระดับจังหวัดเพชรบูรณ์ ครอบคลุม 11 อำเภอ 117 ตำบล หน่วยบริการสุขภาพ เชื่อมโยง 6 แหล่งข้อมูล (MoPH Open Data, สป.สธ., กบรส., ระบบข้อมูลกลุ่มงานพัฒนายุทธศาสตร์ฯ, รายงานนำเข้าเอง และสำนักทะเบียนราษฎร์ มท.)">
   <link rel="icon" type="image/png" href="./assets/img/logo_MOPH.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +35,7 @@
       <nav class="main-nav" aria-label="เมนูหลัก">
         <button type="button" id="nav-overview" class="nav-btn" data-nav-view="overview" aria-current="page">ภาพรวมจังหวัด</button>
         <button type="button" id="nav-area" class="nav-btn" data-nav-view="area">พื้นที่ & หน่วยบริการ</button>
-        <button type="button" id="nav-hdc" class="nav-btn" data-nav-view="hdc">ตัวชี้วัด HDC</button>
+        <button type="button" id="nav-hdc" class="nav-btn" data-nav-view="hdc">กลุ่มงานยุทธศาสตร์</button>
         <button type="button" id="nav-tables" class="nav-btn" data-nav-view="tables">ตาราง สป.สธ. (6)</button>
         <button type="button" id="nav-custom" class="nav-btn" data-nav-view="custom">รายงานนำเข้าเอง</button>
         <button type="button" id="nav-admin" class="nav-btn" data-nav-view="admin">ระบบหลังบ้าน</button>
@@ -58,7 +58,7 @@
         <div>
           <h1 id="overview-heading">ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุข จังหวัดเพชรบูรณ์ (รหัสจังหวัด 67)</h1>
           <p class="lead">
-            บูรณาการข้อมูลครบ 11 อำเภอ 117 ตำบล และหน่วยบริการสุขภาพ จาก 6 แหล่งข้อมูลหลัก: MoPH Open Data, สป.สธ., กบรส., HDC เพชรบูรณ์, รายงานนำเข้าเอง และสำนักทะเบียนราษฎร์ มท.
+            บูรณาการข้อมูลครบ 11 อำเภอ 117 ตำบล และหน่วยบริการสุขภาพ จาก 6 แหล่งข้อมูลหลัก: MoPH Open Data, สป.สธ., กบรส., ระบบข้อมูลกลุ่มงานยุทธศาสตร์ (ไม่รวมงบประมาณ/โครงการ), รายงานนำเข้าเอง และสำนักทะเบียนราษฎร์ มท.
           </p>
         </div>
         <div class="toolbar-actions">
@@ -147,8 +147,8 @@
       <div id="area-root"></div>
     </section>
 
-    <!-- ==================== VIEW 3: HDC KPIs & MoPH OPEN DATA (#1 + #4) ==================== -->
-    <section id="view-hdc" class="view-section" hidden aria-label="ตัวชี้วัดสุขภาพ HDC จังหวัดเพชรบูรณ์">
+    <!-- ==================== VIEW 3: STRATEGIC PLANNING GROUP & MoPH OPEN DATA (#1 + #4) ==================== -->
+    <section id="view-hdc" class="view-section" hidden aria-label="ข้อมูลกลุ่มงานพัฒนายุทธศาสตร์สาธารณสุข จังหวัดเพชรบูรณ์">
       <div id="hdc-root"></div>
     </section>
 

@@ -12,15 +12,23 @@ export const DEFAULT_CONFIG = {
   SPREADSHEET_URL: 'https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit',
   DRIVE_FOLDER_URL: 'https://drive.google.com/drive/folders/1Oqdedl_IQ4I7GI-xfevSxjicxyt4Bgij',
   GITHUB_REPO_URL: 'https://github.com/leechurun/phetchabun-health-stats',
+  STRATEGIC_PORTAL_URL: 'https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec',
 
   AGENCY_TH: 'สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์',
   AGENCY_EN: 'Phetchabun Provincial Public Health Office',
   REPORT_TITLE_TH: 'ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์',
   REPORT_TITLE_EN: 'Phetchabun Provincial Public Health Information Center (PHIC)',
 
+  ROLE_LABELS: {
+    superadmin: 'ผู้ดูแลระบบหลัก (Super Admin)',
+    admin: 'ผู้ดูแลระบบ (Admin)',
+    data_manager: 'ผู้จัดการข้อมูล (Data Manager)',
+  },
+
   STORAGE_KEYS: {
     API_URL: 'pbh_stats_apps_script_url',
-    LOCAL_DB: 'pbh_stats_local_db_v2',
+    LOCAL_DB: 'pbh_stats_local_db_v3',
+    LOCAL_USERS: 'pbh_stats_local_users_v1',
     SESSION: 'pbh_stats_admin_session',
     LANG: 'pbh_stats_lang_mode',
     CALC_MODE: 'pbh_stats_calc_mode',

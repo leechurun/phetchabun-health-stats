@@ -9,9 +9,13 @@
  * 1. MoPH Open Data API (POST https://opendata.moph.go.th/api/report_data)
  * 2. รายงานสถิติและทรัพยากรสาธารณสุข กองยุทธศาสตร์และแผนงาน สป.สธ. (T-1.5..T-7.2)
  * 3. กบรส. ข้อมูลเตียงและหน่วยบริการสุขภาพ (HealthFacilities)
- * 4. HDC จังหวัดเพชรบูรณ์ (HDC_KPIs)
+ * 4. ระบบข้อมูลกลุ่มงานพัฒนายุทธศาสตร์สาธารณสุข จ.เพชรบูรณ์ — สถานการณ์สุขภาพ/ระบาดวิทยา/ตัวชี้วัด (ไม่รวมงบประมาณและโครงการ)
  * 5. ข้อมูลนำเข้าเอง เพิ่ม/ลบ/แก้ไขรายงาน + นำเข้า CSV (CustomReports & Bulk Import)
  * 6. สำนักทะเบียนราษฎร์ กระทรวงมหาดไทย (DOPA_Population + GeoMaster 11 อำเภอ 117 ตำบล)
+ *
+ * สิทธิ์ผู้ใช้งาน (Role-Based Access Control):
+ * - superadmin / admin (ผู้ดูแลระบบ): จัดการข้อมูลทั้งหมด + จัดการผู้ใช้งานและสิทธิ์ + ตั้งค่าระบบ
+ * - data_manager (ผู้จัดการข้อมูล): จัดการข้อมูลสถิติทุกตาราง + รายงานนำเข้าเอง + นำเข้า CSV + ซิงค์ OpenData + เปลี่ยนรหัสผ่านตนเอง
  */
 
 const SPREADSHEET_ID = '1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0';
@@ -35,6 +39,22 @@ const TABLE_MAP = {
   dopaPopulation: 'DOPA_Population',
   customReports: 'CustomReports',
 };
+
+const VALID_ROLES = {
+  superadmin: true,
+  admin: true,
+  data_manager: true,
+};
+
+function isAdminRole_(role) {
+  const r = String(role || '').trim().toLowerCase();
+  return r === 'superadmin' || r === 'admin';
+}
+
+function canEditData_(role) {
+  const r = String(role || '').trim().toLowerCase();
+  return r === 'superadmin' || r === 'admin' || r === 'data_manager';
+}
 
 function getSpreadsheet_() {
   try {
@@ -78,6 +98,23 @@ function sheetToObjects_(sheet) {
     rows.push(obj);
   }
   return rows;
+}
+
+function ensureAdminUsersColumns_(sheet) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function (h) {
+    return String(h).trim();
+  });
+  const required = ['username', 'display_name', 'role', 'password_sha256', 'active', 'created_at', 'department', 'updated_at'];
+  let changed = false;
+  required.forEach(function (col) {
+    if (headers.indexOf(col) === -1) {
+      headers.push(col);
+      sheet.getRange(1, headers.length).setValue(col);
+      changed = true;
+    }
+  });
+  if (changed) SpreadsheetApp.flush();
+  return headers;
 }
 
 function getConfigMap_(ss) {
@@ -159,6 +196,13 @@ function verifyToken_(token) {
   }
 }
 
+function getLatestProvincePop_(ss) {
+  const rows = sheetToObjects_(ss.getSheetByName('Population'));
+  if (!rows.length) return 955473;
+  rows.sort(function (a, b) { return Number(b.year_be || 0) - Number(a.year_be || 0); });
+  return Number(rows[0].total) || 955473;
+}
+
 /**
  * Fetch paginated JSON rows from MoPH Open Data API (POST /api/report_data)
  * Safe against empty/error responses (never overwrites existing data on failure).
@@ -209,12 +253,18 @@ function fetchMophOpenDataTable_(tableName, fiscalYear, provinceCode) {
 }
 
 /**
- * Sync one HDC KPI from MoPH Open Data into HDC_KPIs sheet
+ * Sync one Strategic Health Indicator from MoPH Open Data into HDC_KPIs sheet.
+ * Supports real Phetchabun Strategic Group tables:
+ * - s_dm_control, s_ht_control (ratio %)
+ * - s_dm_incidence, s_ht_incidence (rate per 100,000)
+ * - s_pm25_disease (sum r* columns / province pop * 100,000)
+ * - s_aged10 (elderly ADL assessment %)
+ * - s_person_pyramid (population total)
  */
 function syncOneHdcKpi_(ss, kpiRow, fiscalYear) {
   const tableName = String(kpiRow.hdc_table_name || '').trim();
   if (!tableName || tableName.indexOf('manual') === 0) {
-    return { skipped: true, reason: 'Manual KPI' };
+    return { skipped: true, reason: 'Manual / Imported Indicator' };
   }
 
   const rows = fetchMophOpenDataTable_(tableName, fiscalYear || kpiRow.fiscal_year || 2569, PROVINCE_CODE);
@@ -222,17 +272,70 @@ function syncOneHdcKpi_(ss, kpiRow, fiscalYear) {
     return { fetched: 0, message: 'API คืนค่าว่าง 0 แถว (คงข้อมูลเดิมไว้)' };
   }
 
-  // Aggregate numeric target & result columns heuristically from standard HDC report_data fields
   let targetSum = 0;
   let resultSum = 0;
-  rows.forEach(function (r) {
-    targetSum += Number(r.target || r.b_year_target || r.denom || r.pop || 0) || 0;
-    resultSum += Number(r.result || r.num || r.value || r.result1 || 0) || 0;
-  });
+  let computedVal = '';
+  let statusText = 'ซิงค์แล้ว';
+  const targetPct = kpiRow.target_pct !== '' && kpiRow.target_pct !== null && kpiRow.target_pct !== undefined
+    ? Number(kpiRow.target_pct)
+    : null;
 
-  const pct = targetSum > 0 ? Math.round((resultSum * 10000) / targetSum) / 100 : '';
-  const targetPct = Number(kpiRow.target_pct || 0);
-  const passed = pct !== '' && targetPct > 0 ? (pct >= targetPct ? 'ผ่านเกณฑ์' : 'ต่ำกว่าเกณฑ์') : 'ซิงค์แล้ว';
+  if (tableName === 's_person_pyramid') {
+    rows.forEach(function (r) {
+      const m = Number(r.male || 0) || 0;
+      const f = Number(r.female || 0) || 0;
+      const t = Number(r.total || (m + f) || 0) || 0;
+      resultSum += t;
+    });
+    targetSum = resultSum;
+    computedVal = resultSum;
+    statusText = 'ซิงค์แล้ว';
+  } else if (tableName === 's_pm25_disease') {
+    rows.forEach(function (r) {
+      Object.keys(r).forEach(function (k) {
+        if (/^r\d/i.test(k)) {
+          resultSum += Number(r[k] || 0) || 0;
+        }
+      });
+    });
+    targetSum = getLatestProvincePop_(ss);
+    computedVal = targetSum > 0 ? Math.round((resultSum * 10000000) / targetSum) / 100 : '';
+    statusText = 'ซิงค์แล้ว';
+  } else if (tableName === 's_dm_incidence' || tableName === 's_ht_incidence') {
+    rows.forEach(function (r) {
+      targetSum += Number(r.target || r.b_year_target || r.pop || 0) || 0;
+      resultSum += Number(r.result || r.num || r.value || 0) || 0;
+    });
+    if (!targetSum) targetSum = getLatestProvincePop_(ss);
+    computedVal = targetSum > 0 ? Math.round((resultSum * 10000000) / targetSum) / 100 : '';
+    statusText = 'ซิงค์แล้ว';
+  } else if (tableName === 's_aged10') {
+    rows.forEach(function (r) {
+      targetSum += Number(r.target || r.pop || 0) || 0;
+      const assessed = Number(r.result || 0) || (
+        (Number(r.result11 || 0) || 0) +
+        (Number(r.result12 || 0) || 0) +
+        (Number(r.result13 || 0) || 0) +
+        (Number(r.result1 || 0) || 0) +
+        (Number(r.result2 || 0) || 0) +
+        (Number(r.result3 || 0) || 0)
+      );
+      resultSum += assessed;
+    });
+    computedVal = targetSum > 0 ? Math.round((resultSum * 10000) / targetSum) / 100 : '';
+    if (computedVal !== '' && targetPct !== null && targetPct > 0) {
+      statusText = computedVal >= targetPct ? 'ผ่านเกณฑ์' : 'ต่ำกว่าเกณฑ์';
+    }
+  } else {
+    rows.forEach(function (r) {
+      targetSum += Number(r.target || r.b_year_target || r.denom || r.pop || 0) || 0;
+      resultSum += Number(r.result || r.num || r.value || r.result1 || 0) || 0;
+    });
+    computedVal = targetSum > 0 ? Math.round((resultSum * 10000) / targetSum) / 100 : '';
+    if (computedVal !== '' && targetPct !== null && targetPct > 0) {
+      statusText = computedVal >= targetPct ? 'ผ่านเกณฑ์' : 'ต่ำกว่าเกณฑ์';
+    }
+  }
 
   const sheet = ss.getSheetByName('HDC_KPIs');
   const values = sheet.getDataRange().getValues();
@@ -245,8 +348,8 @@ function syncOneHdcKpi_(ss, kpiRow, fiscalYear) {
       const updates = {
         target_pop: targetSum || kpiRow.target_pop,
         result_pop: resultSum || kpiRow.result_pop,
-        result_pct: pct,
-        status: passed,
+        result_pct: computedVal,
+        status: statusText,
         last_synced: nowStr,
       };
       Object.keys(updates).forEach(function (k) {
@@ -256,8 +359,9 @@ function syncOneHdcKpi_(ss, kpiRow, fiscalYear) {
       break;
     }
   }
+  SpreadsheetApp.flush();
 
-  return { fetched: rows.length, targetSum: targetSum, resultSum: resultSum, pct: pct, status: passed };
+  return { fetched: rows.length, targetSum: targetSum, resultSum: resultSum, value: computedVal, status: statusText };
 }
 
 /**
@@ -274,16 +378,17 @@ function runScheduledOpenDataSync() {
       const res = syncOneHdcKpi_(ss, kpi, kpi.fiscal_year || 2569);
       if (!res.skipped) {
         totalRows += res.fetched || 0;
-        okCount++;
+        if ((res.fetched || 0) > 0) okCount++;
       }
     } catch (err) {
       appendSyncLog_(ss, 'src-01', 'MoPH Open Data', kpi.hdc_table_name, kpi.fiscal_year, 'ERROR', 0, String(err.message || err));
     }
   });
 
-  updateDataSourceTimestamp_(ss, 'src-01', 'synced');
-  updateDataSourceTimestamp_(ss, 'src-04', 'synced');
-  appendSyncLog_(ss, 'src-01', 'MoPH Open Data (Auto 06:00)', MOPH_OPENDATA_ENDPOINT, 2569, 'SUCCESS', totalRows, 'ซิงค์สำเร็จ ' + okCount + ' ตัวชี้วัด');
+  updateDataSourceTimestamp_(ss, 'src-01', okCount > 0 ? 'synced' : 'ready');
+  updateDataSourceTimestamp_(ss, 'src-04', okCount > 0 ? 'synced' : 'ready');
+  appendSyncLog_(ss, 'src-01', 'MoPH Open Data / กลุ่มงานยุทธศาสตร์ (Auto 06:00)', MOPH_OPENDATA_ENDPOINT, 2569, okCount > 0 ? 'SUCCESS' : 'WARNING', totalRows, 'ซิงค์สำเร็จ ' + okCount + ' ตัวชี้วัด');
+  SpreadsheetApp.flush();
 }
 
 function setupDailyAutoSyncTrigger() {
@@ -310,7 +415,7 @@ function doGet(e) {
     if (action === 'ping') {
       return jsonResponse_({
         ok: true,
-        service: 'Phetchabun Provincial Health Information Center API (6-Source Hub)',
+        service: 'Phetchabun Provincial Health Information Center API (6-Source Hub · RBAC v2)',
         provinceCode: PROVINCE_CODE,
         spreadsheetName: ss.getName(),
         spreadsheetId: ss.getId(),
@@ -365,26 +470,28 @@ function doPost(e) {
     const ss = getSpreadsheet_();
 
     if (action === 'login') {
-      const username = String(body.username || '').trim();
+      const username = String(body.username || '').trim().toLowerCase();
       const password = String(body.password || '');
       const users = sheetToObjects_(ss.getSheetByName('AdminUsers'));
       const expectedHash = sha256Hex_(PASSWORD_SALT + password);
       const user = users.find(function (u) {
-        return String(u.username) === username &&
+        return String(u.username || '').trim().toLowerCase() === username &&
           (u.active === true || String(u.active).toUpperCase() === 'TRUE') &&
-          String(u.password_sha256) === expectedHash;
+          String(u.password_sha256 || '').trim() === expectedHash;
       });
       if (!user) {
-        return jsonResponse_({ ok: false, error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
+        return jsonResponse_({ ok: false, error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง หรือบัญชีถูกระงับการใช้งาน' });
       }
-      const token = Utilities.getUuid() + '-' + sha256Hex_(username + ':' + Date.now()).slice(0, 16);
+      const cleanUsername = String(user.username).trim();
+      const token = Utilities.getUuid() + '-' + sha256Hex_(cleanUsername + ':' + Date.now()).slice(0, 16);
       const session = {
-        username: user.username,
-        display_name: user.display_name || user.username,
-        role: user.role || 'admin',
+        username: cleanUsername,
+        display_name: user.display_name || cleanUsername,
+        role: String(user.role || 'data_manager').trim().toLowerCase(),
+        department: user.department || '',
       };
       CacheService.getScriptCache().put('session:' + token, JSON.stringify(session), SESSION_TTL_SECONDS);
-      appendAudit_(ss, user.username, 'LOGIN', 'AdminUsers', user.username, 'เข้าสู่ระบบหลังบ้าน');
+      appendAudit_(ss, cleanUsername, 'LOGIN', 'AdminUsers', cleanUsername, 'เข้าสู่ระบบหลังบ้าน (' + session.role + ')');
       return jsonResponse_({ ok: true, token: token, user: session });
     }
 
@@ -395,12 +502,200 @@ function doPost(e) {
 
     const session = verifyToken_(body.token);
     if (!session) {
-      return jsonResponse_({ ok: false, code: 'UNAUTHORIZED', error: 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่' });
+      return jsonResponse_({ ok: false, code: 'UNAUTHORIZED', error: 'เซสชันหมดอายุหรือไม่ตรงกับระบบฐานข้อมูล กรุณาเข้าสู่ระบบใหม่' });
     }
 
     lock.waitLock(20000);
 
+    /* ==================== USER & ROLE MANAGEMENT (ADMIN ONLY) ==================== */
+    if (action === 'listUsers') {
+      if (!isAdminRole_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถดูรายชื่อผู้ใช้งานได้' });
+      }
+      const sheet = ss.getSheetByName('AdminUsers');
+      ensureAdminUsersColumns_(sheet);
+      const users = sheetToObjects_(sheet).map(function (u) {
+        return {
+          username: String(u.username || '').trim(),
+          display_name: String(u.display_name || '').trim(),
+          role: String(u.role || 'data_manager').trim().toLowerCase(),
+          department: String(u.department || '').trim(),
+          active: u.active === true || String(u.active).toUpperCase() === 'TRUE',
+          created_at: u.created_at || '',
+          updated_at: u.updated_at || '',
+        };
+      });
+      return jsonResponse_({ ok: true, users: users });
+    }
+
+    if (action === 'upsertUser') {
+      if (!isAdminRole_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถเพิ่มหรือแก้ไขสิทธิ์ผู้ใช้งานได้' });
+      }
+      const u = body.user || {};
+      const username = String(u.username || '').trim().toLowerCase();
+      const displayName = String(u.display_name || '').trim();
+      const role = String(u.role || 'data_manager').trim().toLowerCase();
+      const department = String(u.department || '').trim();
+      const active = u.active !== false && String(u.active).toUpperCase() !== 'FALSE';
+      const password = String(u.password || '');
+
+      if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+        return jsonResponse_({ ok: false, error: 'ชื่อผู้ใช้ต้องเป็นตัวอักษรภาษาอังกฤษ/ตัวเลข 3–32 ตัว (รองรับ . _ -)' });
+      }
+      if (!displayName) {
+        return jsonResponse_({ ok: false, error: 'กรุณาระบุชื่อ-นามสกุล หรือชื่อที่แสดง' });
+      }
+      if (!VALID_ROLES[role]) {
+        return jsonResponse_({ ok: false, error: 'สิทธิ์ผู้ใช้งานไม่ถูกต้อง (รองรับ admin / data_manager)' });
+      }
+
+      const sheet = ss.getSheetByName('AdminUsers');
+      const headers = ensureAdminUsersColumns_(sheet);
+      const values = sheet.getDataRange().getValues();
+      const userIdx = headers.indexOf('username');
+      const nameIdx = headers.indexOf('display_name');
+      const roleIdx = headers.indexOf('role');
+      const passIdx = headers.indexOf('password_sha256');
+      const activeIdx = headers.indexOf('active');
+      const createdIdx = headers.indexOf('created_at');
+      const deptIdx = headers.indexOf('department');
+      const updatedIdx = headers.indexOf('updated_at');
+
+      let existingRow = -1;
+      let activeAdminsCount = 0;
+      let targetWasActiveAdmin = false;
+
+      for (let i = 1; i < values.length; i++) {
+        const rUser = String(values[i][userIdx] || '').trim().toLowerCase();
+        const rRole = String(values[i][roleIdx] || '').trim().toLowerCase();
+        const rActive = values[i][activeIdx] === true || String(values[i][activeIdx]).toUpperCase() === 'TRUE';
+        if (rActive && isAdminRole_(rRole)) activeAdminsCount++;
+        if (rUser === username) {
+          existingRow = i + 1;
+          if (rActive && isAdminRole_(rRole)) targetWasActiveAdmin = true;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+
+      if (existingRow > 0) {
+        // Prevent locking out the last active admin
+        const targetWillBeActiveAdmin = active && isAdminRole_(role);
+        if (targetWasActiveAdmin && !targetWillBeActiveAdmin && activeAdminsCount <= 1) {
+          return jsonResponse_({ ok: false, error: 'ไม่สามารถลดสิทธิ์หรือปิดการใช้งานผู้ดูแลระบบคนสุดท้ายของระบบได้' });
+        }
+
+        const currentRow = values[existingRow - 1].slice();
+        while (currentRow.length < headers.length) currentRow.push('');
+        currentRow[nameIdx] = displayName;
+        currentRow[roleIdx] = role;
+        currentRow[activeIdx] = active ? 'TRUE' : 'FALSE';
+        if (deptIdx >= 0) currentRow[deptIdx] = department;
+        if (updatedIdx >= 0) currentRow[updatedIdx] = nowIso;
+        if (password) {
+          if (password.length < 6) {
+            return jsonResponse_({ ok: false, error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร' });
+          }
+          currentRow[passIdx] = sha256Hex_(PASSWORD_SALT + password);
+        }
+        sheet.getRange(existingRow, 1, 1, headers.length).setValues([currentRow]);
+        SpreadsheetApp.flush();
+        appendAudit_(ss, session.username, 'UPDATE_USER', 'AdminUsers', username, 'แก้ไขสิทธิ์ผู้ใช้งาน ' + username + ' → ' + role + (active ? ' (เปิดใช้)' : ' (ระงับ)'));
+        return jsonResponse_({ ok: true, operation: 'UPDATE', username: username });
+      } else {
+        if (password.length < 6) {
+          return jsonResponse_({ ok: false, error: 'กรุณากำหนดรหัสผ่านเริ่มต้นอย่างน้อย 6 ตัวอักษร' });
+        }
+        const newRow = headers.map(function () { return ''; });
+        newRow[userIdx] = username;
+        newRow[nameIdx] = displayName;
+        newRow[roleIdx] = role;
+        newRow[passIdx] = sha256Hex_(PASSWORD_SALT + password);
+        newRow[activeIdx] = active ? 'TRUE' : 'FALSE';
+        if (createdIdx >= 0) newRow[createdIdx] = nowIso;
+        if (deptIdx >= 0) newRow[deptIdx] = department;
+        if (updatedIdx >= 0) newRow[updatedIdx] = nowIso;
+        sheet.appendRow(newRow);
+        SpreadsheetApp.flush();
+        appendAudit_(ss, session.username, 'CREATE_USER', 'AdminUsers', username, 'เพิ่มผู้ใช้งานใหม่ ' + username + ' (สิทธิ์: ' + role + ')');
+        return jsonResponse_({ ok: true, operation: 'CREATE', username: username });
+      }
+    }
+
+    if (action === 'resetUserPassword') {
+      if (!isAdminRole_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถรีเซ็ตรหัสผ่านผู้ใช้ได้' });
+      }
+      const targetUsername = String(body.username || '').trim().toLowerCase();
+      const newPassword = String(body.newPassword || '');
+      if (!targetUsername || newPassword.length < 6) {
+        return jsonResponse_({ ok: false, error: 'กรุณาระบุชื่อผู้ใช้และรหัสผ่านใหม่อย่างน้อย 6 ตัวอักษร' });
+      }
+      const sheet = ss.getSheetByName('AdminUsers');
+      const headers = ensureAdminUsersColumns_(sheet);
+      const values = sheet.getDataRange().getValues();
+      const userIdx = headers.indexOf('username');
+      const passIdx = headers.indexOf('password_sha256');
+      const updatedIdx = headers.indexOf('updated_at');
+      const newHash = sha256Hex_(PASSWORD_SALT + newPassword);
+
+      for (let i = 1; i < values.length; i++) {
+        if (String(values[i][userIdx] || '').trim().toLowerCase() === targetUsername) {
+          sheet.getRange(i + 1, passIdx + 1).setValue(newHash);
+          if (updatedIdx >= 0) sheet.getRange(i + 1, updatedIdx + 1).setValue(new Date().toISOString());
+          SpreadsheetApp.flush();
+          appendAudit_(ss, session.username, 'SECURITY', 'AdminUsers', targetUsername, 'ผู้ดูแลระบบรีเซ็ตรหัสผ่านให้บัญชี ' + targetUsername);
+          return jsonResponse_({ ok: true, username: targetUsername, savedTo: 'google_sheets' });
+        }
+      }
+      return jsonResponse_({ ok: false, error: 'ไม่พบบัญชีผู้ใช้: ' + targetUsername });
+    }
+
+    if (action === 'deleteUser') {
+      if (!isAdminRole_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถลบบัญชีผู้ใช้ได้' });
+      }
+      const targetUsername = String(body.username || '').trim().toLowerCase();
+      if (!targetUsername) return jsonResponse_({ ok: false, error: 'กรุณาระบุชื่อผู้ใช้ที่ต้องการลบ' });
+      if (targetUsername === String(session.username).trim().toLowerCase()) {
+        return jsonResponse_({ ok: false, error: 'ไม่สามารถลบบัญชีที่กำลังเข้าสู่ระบบอยู่ได้' });
+      }
+      const sheet = ss.getSheetByName('AdminUsers');
+      const values = sheet.getDataRange().getValues();
+      const headers = values[0].map(function (h) { return String(h).trim(); });
+      const userIdx = headers.indexOf('username');
+      const roleIdx = headers.indexOf('role');
+      const activeIdx = headers.indexOf('active');
+
+      let foundRow = -1;
+      let activeAdminsCount = 0;
+      let targetIsActiveAdmin = false;
+      for (let i = 1; i < values.length; i++) {
+        const rUser = String(values[i][userIdx] || '').trim().toLowerCase();
+        const rRole = String(values[i][roleIdx] || '').trim().toLowerCase();
+        const rActive = values[i][activeIdx] === true || String(values[i][activeIdx]).toUpperCase() === 'TRUE';
+        if (rActive && isAdminRole_(rRole)) activeAdminsCount++;
+        if (rUser === targetUsername) {
+          foundRow = i + 1;
+          if (rActive && isAdminRole_(rRole)) targetIsActiveAdmin = true;
+        }
+      }
+      if (foundRow === -1) return jsonResponse_({ ok: false, error: 'ไม่พบบัญชีผู้ใช้: ' + targetUsername });
+      if (targetIsActiveAdmin && activeAdminsCount <= 1) {
+        return jsonResponse_({ ok: false, error: 'ไม่สามารถลบผู้ดูแลระบบคนสุดท้ายของระบบได้' });
+      }
+      sheet.deleteRow(foundRow);
+      SpreadsheetApp.flush();
+      appendAudit_(ss, session.username, 'DELETE_USER', 'AdminUsers', targetUsername, 'ลบบัญชีผู้ใช้งาน ' + targetUsername);
+      return jsonResponse_({ ok: true, deletedUsername: targetUsername });
+    }
+
+    /* ==================== DATA CRUD & SYNC (ADMIN + DATA MANAGER) ==================== */
     if (action === 'upsertRow') {
+      if (!canEditData_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์แก้ไขข้อมูล' });
+      }
       const tableKey = String(body.table || '');
       const sheetName = TABLE_MAP[tableKey];
       if (!sheetName) return jsonResponse_({ ok: false, error: 'Invalid table: ' + tableKey });
@@ -440,10 +735,14 @@ function doPost(e) {
       const today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
       setConfigValue_(ss, 'lastUpdated', today);
       appendAudit_(ss, session.username, opType, sheetName, String(record[keyField]), body.summary || (opType + ' ' + record[keyField]));
+      SpreadsheetApp.flush();
       return jsonResponse_({ ok: true, operation: opType, record: record });
     }
 
     if (action === 'deleteRow') {
+      if (!canEditData_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์ลบข้อมูล' });
+      }
       const tableKey = String(body.table || '');
       const sheetName = TABLE_MAP[tableKey];
       const recordId = String(body.id || '');
@@ -467,10 +766,14 @@ function doPost(e) {
       sheet.deleteRow(foundRow);
       setConfigValue_(ss, 'lastUpdated', Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd'));
       appendAudit_(ss, session.username, 'DELETE', sheetName, recordId, 'ลบข้อมูลรหัส ' + recordId);
+      SpreadsheetApp.flush();
       return jsonResponse_({ ok: true, deletedId: recordId });
     }
 
     if (action === 'bulkImportRows') {
+      if (!canEditData_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์นำเข้าข้อมูล' });
+      }
       const tableKey = String(body.table || '');
       const sheetName = TABLE_MAP[tableKey];
       const records = Array.isArray(body.records) ? body.records : [];
@@ -514,10 +817,14 @@ function doPost(e) {
       if (body.sourceId) updateDataSourceTimestamp_(ss, body.sourceId, 'synced');
       appendSyncLog_(ss, body.sourceId || 'src-05', body.sourceName || sheetName, 'CSV_BULK_IMPORT', body.yearBe || 2568, 'SUCCESS', records.length, 'เพิ่มใหม่ ' + toAppend.length + ' / อัปเดต ' + updatedCount + ' แถว');
       appendAudit_(ss, session.username, 'BULK_IMPORT', sheetName, 'batch-' + records.length, 'นำเข้าข้อมูลแบบกลุ่ม ' + records.length + ' แถว');
+      SpreadsheetApp.flush();
       return jsonResponse_({ ok: true, inserted: toAppend.length, updated: updatedCount });
     }
 
     if (action === 'syncMophOpenData') {
+      if (!canEditData_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์สั่งซิงค์ข้อมูล' });
+      }
       const fiscalYear = Number(body.year || 2569);
       const kpiId = body.kpiId ? String(body.kpiId) : '';
       const kpis = sheetToObjects_(ss.getSheetByName('HDC_KPIs'));
@@ -535,37 +842,60 @@ function doPost(e) {
         }
       });
 
-      const okCount = results.filter(function (x) { return x.ok && !x.detail.skipped; }).length;
+      const okCount = results.filter(function (x) { return x.ok && !x.detail.skipped && (x.detail.fetched || 0) > 0; }).length;
       updateDataSourceTimestamp_(ss, 'src-01', okCount > 0 ? 'synced' : 'ready');
       updateDataSourceTimestamp_(ss, 'src-04', okCount > 0 ? 'synced' : 'ready');
-      appendSyncLog_(ss, 'src-01', 'MoPH Open Data / HDC', MOPH_OPENDATA_ENDPOINT, fiscalYear, okCount > 0 ? 'SUCCESS' : 'WARNING', totalFetched, 'ซิงค์ ' + okCount + '/' + targets.length + ' ตัวชี้วัด');
-      appendAudit_(ss, session.username, 'API_SYNC', 'HDC_KPIs', 'moph-' + fiscalYear, 'ซิงค์ตัวชี้วัดจาก MoPH Open Data API (' + totalFetched + ' แถว)');
-      return jsonResponse_({ ok: true, totalFetched: totalFetched, results: results });
+      appendSyncLog_(ss, 'src-01', 'MoPH Open Data / กลุ่มงานยุทธศาสตร์', MOPH_OPENDATA_ENDPOINT, fiscalYear, okCount > 0 ? 'SUCCESS' : 'WARNING', totalFetched, 'ซิงค์ได้ข้อมูล ' + okCount + '/' + targets.length + ' รายการ (' + totalFetched + ' แถว)');
+      appendAudit_(ss, session.username, 'API_SYNC', 'HDC_KPIs', 'moph-' + fiscalYear, 'ซิงค์ตัวชี้วัดกลุ่มงานยุทธศาสตร์จาก MoPH Open Data API (' + totalFetched + ' แถว)');
+      SpreadsheetApp.flush();
+      return jsonResponse_({ ok: true, totalFetched: totalFetched, okCount: okCount, results: results });
     }
 
     if (action === 'changePassword') {
       const currentPassword = String(body.currentPassword || '');
       const newPassword = String(body.newPassword || '');
-      if (newPassword.length < 6) return jsonResponse_({ ok: false, error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร' });
+      if (newPassword.length < 6) {
+        return jsonResponse_({ ok: false, error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร' });
+      }
       const sheet = ss.getSheetByName('AdminUsers');
+      const headers = ensureAdminUsersColumns_(sheet);
       const values = sheet.getDataRange().getValues();
-      const headers = values[0].map(function (h) { return String(h).trim(); });
       const userIdx = headers.indexOf('username');
       const passIdx = headers.indexOf('password_sha256');
+      const updatedIdx = headers.indexOf('updated_at');
       const currentHash = sha256Hex_(PASSWORD_SALT + currentPassword);
       const newHash = sha256Hex_(PASSWORD_SALT + newPassword);
+      const targetUser = String(session.username || '').trim().toLowerCase();
 
       for (let i = 1; i < values.length; i++) {
-        if (String(values[i][userIdx]) === session.username) {
-          if (String(values[i][passIdx]) !== currentHash) {
+        if (String(values[i][userIdx] || '').trim().toLowerCase() === targetUser) {
+          if (String(values[i][passIdx] || '').trim() !== currentHash) {
             return jsonResponse_({ ok: false, error: 'รหัสผ่านเดิมไม่ถูกต้อง' });
           }
-          sheet.getRange(i + 1, passIdx + 1).setValue(newHash);
-          appendAudit_(ss, session.username, 'SECURITY', 'AdminUsers', session.username, 'เปลี่ยนรหัสผ่านผู้ดูแลระบบ');
-          return jsonResponse_({ ok: true });
+          const cell = sheet.getRange(i + 1, passIdx + 1);
+          cell.setValue(newHash);
+          if (updatedIdx >= 0) {
+            sheet.getRange(i + 1, updatedIdx + 1).setValue(new Date().toISOString());
+          }
+          SpreadsheetApp.flush();
+
+          // Verify write persisted in Google Sheets
+          const verified = String(cell.getValue() || '').trim();
+          if (verified !== newHash) {
+            return jsonResponse_({ ok: false, error: 'ไม่สามารถยืนยันการบันทึกรหัสผ่านใหม่ลง Google Sheets ได้ กรุณาลองอีกครั้ง' });
+          }
+
+          appendAudit_(ss, session.username, 'SECURITY', 'AdminUsers', session.username, 'เปลี่ยนรหัสผ่านสำเร็จ (บันทึกลง Google Sheets)');
+          SpreadsheetApp.flush();
+          return jsonResponse_({
+            ok: true,
+            username: session.username,
+            savedTo: 'google_sheets',
+            updatedAt: new Date().toISOString(),
+          });
         }
       }
-      return jsonResponse_({ ok: false, error: 'ไม่พบบัญชีผู้ใช้' });
+      return jsonResponse_({ ok: false, error: 'ไม่พบบัญชีผู้ใช้ในแท็บ AdminUsers' });
     }
 
     return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action });

@@ -1,10 +1,8 @@
 /**
- * Admin Console & 6-Source Provincial Health Information Hub
- * - Subview 1: 6-Source Connector Hub (MoPH Open Data live sync, Bulk CSV import, Sync Log)
- * - Subview 2: Custom Reports Builder (Source #5: Create / Edit / Delete reports + CSV upload + row editor)
- * - Subview 3: Standard Tables CRUD (All 10 tables: T-1.5..T-7.2, Population, Facilities, HDC KPIs, DOPA)
- * - Subview 4: Audit Log
- * - Subview 5: Google Sheets & Apps Script Setup + Security
+ * Admin Console & 6-Source Provincial Health Information Hub (RBAC v2)
+ * Roles:
+ * - superadmin / admin (ผู้ดูแลระบบ): Full access + User & Role Management + Apps Script Setup
+ * - data_manager (ผู้จัดการข้อมูล): Data CRUD, Custom Reports, 6-Source Sync/CSV, Audit Log, Own Password
  */
 import { DEFAULT_CONFIG, DISTRICTS_PHETCHABUN } from './config.js';
 import {
@@ -12,8 +10,14 @@ import {
   setApiUrl,
   isLiveMode,
   getSession,
+  isAdminRole,
+  getRoleLabel,
   loginAdmin,
   logoutAdmin,
+  listAdminUsers,
+  upsertAdminUser,
+  resetAdminUserPassword,
+  deleteAdminUser,
   upsertRecord,
   deleteRecord,
   bulkImportRecords,
@@ -55,21 +59,21 @@ const ADMIN_SCHEMAS = {
     listCols: ['hcode', 'name_th', 'facility_type', 'service_level', 'district_th', 'subdistrict_th', 'beds_framework', 'beds_actual'],
   },
   hdcKpis: {
-    label: '[HDC #4 / OpenData #1] ตัวชี้วัดสุขภาพสำคัญ',
+    label: '[กลุ่มงานยุทธศาสตร์ #4 / OpenData #1] ข้อมูลสถานการณ์สุขภาพและตัวชี้วัด (ไม่รวมงบ/โครงการ)',
     columns: [
       { key: 'kpi_code', label: 'รหัสตัวชี้วัด (KPI Code)', type: 'text', required: true },
       { key: 'fiscal_year', label: 'ปีงบประมาณ (พ.ศ.)', type: 'number', required: true },
-      { key: 'group_name', label: 'หมวดยุทธศาสตร์', type: 'text', required: true },
-      { key: 'hdc_table_name', label: 'ชื่อตาราง MoPH Open Data (เช่น s_anc12)', type: 'text' },
-      { key: 'kpi_name_th', label: 'ชื่อตัวชี้วัด', type: 'text', required: true, full: true },
+      { key: 'group_name', label: 'เสาหลัก / หมวดสถานการณ์สุขภาพ', type: 'text', required: true },
+      { key: 'hdc_table_name', label: 'ตาราง MoPH Open Data (เช่น s_dm_control, s_aged10)', type: 'text' },
+      { key: 'kpi_name_th', label: 'ชื่อตัวชี้วัดสถานการณ์สุขภาพ', type: 'text', required: true, full: true },
       { key: 'geo_level', label: 'ระดับพื้นที่ (province/district/facility)', type: 'text' },
       { key: 'district_th', label: 'จังหวัด / อำเภอ', type: 'text' },
       { key: 'hcode', label: 'รหัสหน่วยบริการ (HCODE ถ้ามี)', type: 'text' },
-      { key: 'target_pct', label: 'เกณฑ์เป้าหมาย (%)', type: 'number', step: '0.01' },
-      { key: 'target_pop', label: 'กลุ่มเป้าหมาย (คน)', type: 'number' },
-      { key: 'result_pop', label: 'ผลงาน (คน)', type: 'number' },
-      { key: 'result_pct', label: 'ร้อยละผลงาน (%)', type: 'number', step: '0.01' },
-      { key: 'status', label: 'สถานะ (ผ่านเกณฑ์/ต่ำกว่าเกณฑ์/รอซิงค์ API)', type: 'text' },
+      { key: 'target_pct', label: 'เกณฑ์เป้าหมาย', type: 'number', step: '0.01' },
+      { key: 'target_pop', label: 'ฐานเป้าหมาย (คน)', type: 'number' },
+      { key: 'result_pop', label: 'จำนวนผลงาน (คน/ราย)', type: 'number' },
+      { key: 'result_pct', label: 'ผลล่าสุด (ร้อยละ / อัตรา)', type: 'number', step: '0.01' },
+      { key: 'status', label: 'สถานะ (ผ่านเกณฑ์/ซิงค์แล้ว/เฝ้าระวัง/รอซิงค์ API)', type: 'text' },
     ],
     listCols: ['kpi_code', 'fiscal_year', 'group_name', 'kpi_name_th', 'hdc_table_name', 'target_pct', 'result_pct', 'status'],
   },
@@ -80,7 +84,7 @@ const ADMIN_SCHEMAS = {
       { key: 'month', label: 'เดือน (1-12)', type: 'number', required: true },
       { key: 'geo_level', label: 'ระดับ (province/district/subdistrict)', type: 'text', required: true },
       { key: 'district_code', label: 'รหัสอำเภอ (6701–6711)', type: 'text', required: true },
-      { key: 'district_th', label: 'อำเภอ', type: 'text', required: true },
+      { key: 'district_th', label: 'อำเภอ', type: 'district', required: true },
       { key: 'subdistrict_code', label: 'รหัสตำบล (6 หลัก)', type: 'text' },
       { key: 'subdistrict_th', label: 'ตำบล', type: 'text' },
       { key: 'male', label: 'ชาย (คน)', type: 'number' },
@@ -210,9 +214,9 @@ const CSV_TEMPLATES = {
     sample: ['dopa-670801-2568', '2568', '12', 'subdistrict', '6708', 'อำเภอบึงสามพัน', '670801', 'ซับสมอทอด', '8120', '8430', '16550', '6200', 'verified', '2025-12-31'],
   },
   hdcKpis: {
-    name: 'template_hdc_kpis.csv',
+    name: 'template_strategic_health_kpis.csv',
     headers: ['id', 'kpi_code', 'fiscal_year', 'group_name', 'kpi_name_th', 'hdc_table_name', 'geo_level', 'district_code', 'district_th', 'hcode', 'target_pct', 'target_pop', 'result_pop', 'result_pct', 'status'],
-    sample: ['kpi-2569-6701-01', 'KPI-MCH-01', '2569', 'แม่และเด็ก (MCH)', 'ร้อยละฝากครรภ์ <= 12 สัปดาห์ (อ.เมือง)', 's_anc12', 'district', '6701', 'อำเภอเมืองเพชรบูรณ์', '', '75', '1200', '960', '80.00', 'ผ่านเกณฑ์'],
+    sample: ['strat-2569-6701-01', 'STRAT-NCD-03', '2569', 'เสา 3: โรคไม่ติดต่อเรื้อรัง (NCDs)', 'ร้อยละผู้ป่วยเบาหวานควบคุมได้ดี HbA1c < 7% (อ.เมือง)', 's_dm_control', 'district', '6701', 'อำเภอเมืองเพชรบูรณ์', '', '40', '4200', '1890', '45.00', 'ผ่านเกณฑ์'],
   },
 };
 
@@ -232,14 +236,22 @@ function downloadTemplateCsv(key) {
 }
 
 export function createAdminController({ container, dialog, getState, reloadData, showToast }) {
-  let activeSubView = 'sources'; // 'sources' | 'custom' | 'data' | 'audit' | 'setup'
+  let activeSubView = 'sources'; // 'sources' | 'custom' | 'data' | 'users' | 'audit' | 'setup'
   let activeTable = 'healthFacilities';
   let searchQuery = '';
   let cachedGasCode = '';
+  let usersCache = null;
 
   function setSubView(sub) {
     activeSubView = sub;
     render();
+  }
+
+  function handleAuthError(err) {
+    showToast(err.message, true);
+    if (err?.code === 'UNAUTHORIZED') {
+      render();
+    }
   }
 
   function render() {
@@ -249,6 +261,10 @@ export function createAdminController({ container, dialog, getState, reloadData,
       renderLoginView();
       return;
     }
+    // If a data_manager was left on admin-only 'users' tab, fall back safely
+    if (activeSubView === 'users' && !isAdminRole(session.user?.role)) {
+      activeSubView = 'sources';
+    }
     renderWorkspace(session);
   }
 
@@ -256,9 +272,9 @@ export function createAdminController({ container, dialog, getState, reloadData,
     const live = isLiveMode();
     container.innerHTML = `
       <div class="auth-card">
-        <h2>เข้าสู่ระบบศูนย์จัดการข้อมูลหลังบ้าน (Admin)</h2>
+        <h2>เข้าสู่ระบบศูนย์จัดการข้อมูลหลังบ้าน</h2>
         <p class="panel-desc" style="margin-bottom:1.15rem;">
-          จัดการการเชื่อมต่อ 6 แหล่งข้อมูล, สร้าง/แก้ไข/ลบรายงานนำเข้าเอง และนำเข้าไฟล์ CSV ลง Google Sheets
+          รองรับบัญชี <strong>ผู้ดูแลระบบ (Admin)</strong> และ <strong>ผู้จัดการข้อมูล (Data Manager)</strong> เพื่อจัดการ 6 แหล่งข้อมูล รายงานนำเข้าเอง และสิทธิ์ผู้ใช้งาน
         </p>
         <form id="admin-login-form" class="form-grid">
           <div class="field full">
@@ -267,15 +283,15 @@ export function createAdminController({ container, dialog, getState, reloadData,
           </div>
           <div class="field full">
             <label for="login-password">รหัสผ่าน (Password)</label>
-            <input id="login-password" name="password" class="field-input" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่านผู้ดูแลระบบ" required>
+            <input id="login-password" name="password" class="field-input" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" required>
           </div>
           <div class="full" style="margin-top:0.25rem;">
             <button type="submit" class="btn btn-primary" style="width:100%;">เข้าสู่ระบบหลังบ้าน</button>
           </div>
         </form>
         <div class="auth-hint">
-          <strong>โหมดปัจจุบัน:</strong> ${live ? 'เชื่อมต่อ Google Sheets API จริงแล้ว' : 'โหมดสาธิตในเบราว์เซอร์ (ยังไม่เชื่อม Apps Script URL)'}<br>
-          <strong>บัญชีเริ่มต้น:</strong> <code>admin</code> / <code>phetchabun2569</code>
+          <strong>โหมดปัจจุบัน:</strong> ${live ? 'เชื่อมต่อ Google Sheets API จริงแล้ว (ตรวจสอบสิทธิ์จากแท็บ AdminUsers)' : 'โหมดสาธิตในเบราว์เซอร์ (ยังไม่เชื่อม Apps Script URL)'}<br>
+          <strong>บัญชีผู้ดูแลเริ่มต้น:</strong> <code>admin</code> / <code>phetchabun2569</code>
         </div>
       </div>
     `;
@@ -288,8 +304,9 @@ export function createAdminController({ container, dialog, getState, reloadData,
       btn.disabled = true;
       btn.textContent = 'กำลังตรวจสอบ...';
       try {
-        await loginAdmin(String(fd.get('username')), String(fd.get('password')));
-        showToast('เข้าสู่ระบบหลังบ้านเรียบร้อยแล้ว');
+        const s = await loginAdmin(String(fd.get('username')), String(fd.get('password')));
+        usersCache = null;
+        showToast(`ยินดีต้อนรับ ${s.user?.display_name || s.user?.username} (${getRoleLabel(s.user?.role)})`);
         render();
       } catch (err) {
         showToast(err.message, true);
@@ -301,13 +318,18 @@ export function createAdminController({ container, dialog, getState, reloadData,
 
   function renderWorkspace(session) {
     const live = isLiveMode();
+    const isAdmin = isAdminRole(session.user?.role);
+    const roleLabel = getRoleLabel(session.user?.role);
+
     container.innerHTML = `
       <div class="admin-header-bar">
         <div>
           <h2 style="font-size:1.12rem;">ศูนย์บริหารจัดการข้อมูลสถิติระดับจังหวัด (PHIC Admin Console)</h2>
-          <p class="panel-desc">
-            ผู้ใช้งาน: <strong>${esc(session.user?.display_name || session.user?.username)}</strong>
-            · โหมดบันทึกข้อมูล: <strong>${live ? 'Google Sheets ออนไลน์ (Live API)' : 'บันทึกจำลองในเบราว์เซอร์ (Local Preview)'}</strong>
+          <p class="panel-desc" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-top:0.25rem;">
+            <span>ผู้ใช้งาน: <strong>${esc(session.user?.display_name || session.user?.username)}</strong></span>
+            <span class="pill-status ${isAdmin ? 'ok' : 'info'}">${esc(roleLabel)}</span>
+            ${session.user?.department ? `<span>· ${esc(session.user.department)}</span>` : ''}
+            <span>· โหมด: <strong>${live ? 'Google Sheets ออนไลน์ (Live API)' : 'โหมดสาธิตในเบราว์เซอร์ (Local Preview)'}</strong></span>
           </p>
         </div>
         <div class="toolbar-actions">
@@ -320,8 +342,9 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <button type="button" class="pill-btn ${activeSubView === 'sources' ? 'active' : ''}" data-subview="sources">ศูนย์เชื่อม 6 แหล่งข้อมูล & นำเข้า CSV</button>
         <button type="button" class="pill-btn ${activeSubView === 'custom' ? 'active' : ''}" data-subview="custom">รายงานนำเข้าเอง (#5 สร้าง/แก้ไข/ลบ)</button>
         <button type="button" class="pill-btn ${activeSubView === 'data' ? 'active' : ''}" data-subview="data">จัดการข้อมูลทุกตาราง (CRUD)</button>
+        ${isAdmin ? `<button type="button" class="pill-btn ${activeSubView === 'users' ? 'active' : ''}" data-subview="users">จัดการผู้ใช้งานและสิทธิ์ (Users & Roles)</button>` : ''}
         <button type="button" class="pill-btn ${activeSubView === 'audit' ? 'active' : ''}" data-subview="audit">ประวัติการแก้ไข (Audit Log)</button>
-        <button type="button" class="pill-btn ${activeSubView === 'setup' ? 'active' : ''}" data-subview="setup">ตั้งค่า Apps Script & รหัสผ่าน</button>
+        <button type="button" class="pill-btn ${activeSubView === 'setup' ? 'active' : ''}" data-subview="setup">${isAdmin ? 'ตั้งค่า Apps Script & เปลี่ยนรหัสผ่าน' : 'เปลี่ยนรหัสผ่านของฉัน'}</button>
       </div>
 
       <div id="admin-subview-content"></div>
@@ -329,6 +352,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
 
     container.querySelector('#btn-admin-logout').addEventListener('click', async () => {
       await logoutAdmin();
+      usersCache = null;
       showToast('ออกจากระบบเรียบร้อยแล้ว');
       render();
     });
@@ -344,8 +368,9 @@ export function createAdminController({ container, dialog, getState, reloadData,
     if (activeSubView === 'sources') renderSourcesHub(body);
     else if (activeSubView === 'custom') renderCustomReportsBuilder(body);
     else if (activeSubView === 'data') renderDataCrud(body);
+    else if (activeSubView === 'users' && isAdmin) renderUsersView(body, session);
     else if (activeSubView === 'audit') renderAuditLog(body);
-    else renderSetupView(body);
+    else renderSetupView(body, session);
   }
 
   /* ==================== SUBVIEW 1: 6-SOURCE HUB & BULK CSV IMPORT ==================== */
@@ -360,8 +385,8 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <article class="panel col-6">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">ซิงค์ข้อมูลสดจาก MoPH Open Data / HDC (แหล่ง #1 และ #4)</h3>
-              <p class="panel-desc">ดึงข้อมูลผ่าน Apps Script → <code>POST https://opendata.moph.go.th/api/report_data</code> รหัสจังหวัด <code>67</code></p>
+              <h3 class="panel-title">ซิงค์ข้อมูลสดจาก MoPH Open Data / กลุ่มงานยุทธศาสตร์ (แหล่ง #1 และ #4)</h3>
+              <p class="panel-desc">ดึงตารางสุขภาพจริง (<code>s_dm_control</code>, <code>s_ht_control</code>, <code>s_dm_incidence</code>, <code>s_ht_incidence</code>, <code>s_pm25_disease</code>, <code>s_aged10</code>, <code>s_person_pyramid</code>) รหัสจังหวัด <code>67</code></p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
@@ -371,11 +396,11 @@ export function createAdminController({ container, dialog, getState, reloadData,
                 <input id="sync-moph-year" type="number" class="field-input" value="2569">
               </div>
               <div class="field" style="justify-content:flex-end;">
-                <button type="button" id="btn-sync-moph" class="btn btn-primary">สั่งซิงค์ตัวชี้วัด HDC จาก Open Data</button>
+                <button type="button" id="btn-sync-moph" class="btn btn-primary">สั่งซิงค์ข้อมูลยุทธศาสตร์จาก Open Data</button>
               </div>
             </div>
             <div class="calc-preview-box">
-              <strong>การทำงานอัตโนมัติ:</strong> เมื่อนำ <code>Code.gs</code> ไปวางใน Google Sheets แล้ว สามารถรันฟังก์ชัน <code>setupDailyAutoSyncTrigger()</code> เพื่อดึงข้อมูลทุกวันเวลา 06:00 น. (ดึงพลาด = ไม่ล้างข้อมูลเดิม)
+              <strong>ขอบเขตข้อมูลแหล่งที่ 4:</strong> ซิงค์เฉพาะด้านสถานการณ์สุขภาพ ระบาดวิทยา และตัวชี้วัดยุทธศาสตร์ (ไม่รวมงบประมาณและโครงการ) · รองรับการตั้งเวลาอัตโนมัติ 06:00 น. ด้วย <code>setupDailyAutoSyncTrigger()</code>
             </div>
           </div>
         </article>
@@ -383,8 +408,8 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <article class="panel col-6">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">นำเข้าไฟล์ CSV แบบกลุ่ม (กบรส. #3 / มท. #6 / HDC #4)</h3>
-              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล หรือตัวชี้วัดรายอำเภอ</p>
+              <h3 class="panel-title">นำเข้าไฟล์ CSV แบบกลุ่ม (กบรส. #3 / มท. #6 / กลุ่มงานยุทธศาสตร์ #4)</h3>
+              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
@@ -394,7 +419,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
                 <select id="bulk-target-table" class="field-select">
                   <option value="healthFacilities">กบรส. #3 — หน่วยบริการและเตียง (HealthFacilities)</option>
                   <option value="dopaPopulation">มท. #6 — ประชากรรายอำเภอ/ตำบล (DOPA_Population)</option>
-                  <option value="hdcKpis">HDC #4 — ตัวชี้วัดสุขภาพรายพื้นที่ (HDC_KPIs)</option>
+                  <option value="hdcKpis">กลุ่มงานยุทธศาสตร์ #4 — ตัวชี้วัดสถานการณ์สุขภาพ (HDC_KPIs)</option>
                 </select>
               </div>
               <div class="field">
@@ -469,9 +494,9 @@ export function createAdminController({ container, dialog, getState, reloadData,
         await reloadData();
         render();
       } catch (err) {
-        showToast(err.message, true);
+        handleAuthError(err);
         btn.disabled = false;
-        btn.textContent = 'สั่งซิงค์ตัวชี้วัด HDC จาก Open Data';
+        btn.textContent = 'สั่งซิงค์ข้อมูลยุทธศาสตร์จาก Open Data';
       }
     });
 
@@ -502,14 +527,14 @@ export function createAdminController({ container, dialog, getState, reloadData,
         const sourceMap = {
           healthFacilities: { sourceId: 'src-03', sourceName: 'กบรส. (CSV Import)' },
           dopaPopulation: { sourceId: 'src-06', sourceName: 'สำนักทะเบียนราษฎร์ มท. (CSV Import)' },
-          hdcKpis: { sourceId: 'src-04', sourceName: 'HDC เพชรบูรณ์ (CSV Import)' },
+          hdcKpis: { sourceId: 'src-04', sourceName: 'กลุ่มงานพัฒนายุทธศาสตร์ฯ (CSV Import)' },
         };
         const res = await bulkImportRecords(key, records, sourceMap[key]);
         showToast(`นำเข้าสำเร็จ: เพิ่มใหม่ ${res.inserted} แถว / อัปเดต ${res.updated} แถว`);
         await reloadData();
         render();
       } catch (err) {
-        showToast(err.message, true);
+        handleAuthError(err);
       }
     });
   }
@@ -595,7 +620,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
           await reloadData();
           render();
         } catch (err) {
-          showToast(err.message, true);
+          handleAuthError(err);
         }
       });
     });
@@ -724,7 +749,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
         await reloadData();
         render();
       } catch (err) {
-        showToast(err.message, true);
+        handleAuthError(err);
         saveBtn.disabled = false;
         saveBtn.textContent = isEdit ? 'บันทึกการแก้ไขรายงาน' : 'บันทึกรายงานใหม่';
       }
@@ -856,7 +881,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
           await reloadData();
           render();
         } catch (err) {
-          showToast(err.message, true);
+          handleAuthError(err);
         }
       });
     });
@@ -880,7 +905,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
         await reloadData();
         render();
       } catch (err) {
-        showToast(err.message, true);
+        handleAuthError(err);
       }
     });
   }
@@ -994,14 +1019,16 @@ export function createAdminController({ container, dialog, getState, reloadData,
         const tp = num(form.querySelector('[name="target_pop"]')?.value);
         const rp = num(form.querySelector('[name="result_pop"]')?.value);
         const tPct = num(form.querySelector('[name="target_pct"]')?.value);
-        if (tp && rp !== null) {
-          const pct = round2((rp * 100) / tp);
-          form.querySelector('[name="result_pct"]').value = pct;
-          if (tPct !== null) {
-            form.querySelector('[name="status"]').value = pct >= tPct ? 'ผ่านเกณฑ์' : 'ต่ำกว่าเกณฑ์';
+        const tblName = String(form.querySelector('[name="hdc_table_name"]')?.value || '').trim();
+        const isPer100k = ['s_dm_incidence', 's_ht_incidence', 's_pm25_disease'].includes(tblName);
+        if (tp && rp !== null && tblName !== 's_person_pyramid') {
+          const val = isPer100k ? round2((rp * 100000) / tp) : round2((rp * 100) / tp);
+          form.querySelector('[name="result_pct"]').value = val;
+          if (!isPer100k && tPct !== null && tPct > 0) {
+            form.querySelector('[name="status"]').value = val >= tPct ? 'ผ่านเกณฑ์' : 'ต่ำกว่าเกณฑ์';
           }
           previewBox.hidden = false;
-          previewBox.innerHTML = `<strong>คำนวณร้อยละอัตโนมัติ:</strong> ${fmtInt(rp)} / ${fmtInt(tp)} = <strong>${fmtDec(pct)}%</strong>`;
+          previewBox.innerHTML = `<strong>คำนวณอัตโนมัติ:</strong> ${fmtInt(rp)} / ${fmtInt(tp)} = <strong>${fmtDec(val)}${isPer100k ? ' ต่อแสน' : '%'}</strong>`;
         }
       }
       if (tableKey === 't1_5') {
@@ -1048,7 +1075,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
         await reloadData();
         render();
       } catch (err) {
-        showToast(err.message, true);
+        handleAuthError(err);
         saveBtn.disabled = false;
         saveBtn.textContent = isEdit ? 'บันทึกการแก้ไข' : 'เพิ่มข้อมูล';
       }
@@ -1057,7 +1084,317 @@ export function createAdminController({ container, dialog, getState, reloadData,
     dialog.showModal();
   }
 
-  /* ==================== SUBVIEW 4: AUDIT LOG ==================== */
+  /* ==================== SUBVIEW 4: USER & ROLE MANAGEMENT (ADMIN ONLY) ==================== */
+  async function renderUsersView(target, session) {
+    const live = isLiveMode();
+    target.innerHTML = `
+      <div class="panel">
+        <div class="panel-body" style="padding:2rem;text-align:center;color:var(--ink-muted);">กำลังโหลดรายชื่อผู้ใช้งานและสิทธิ์...</div>
+      </div>
+    `;
+
+    try {
+      usersCache = await listAdminUsers();
+    } catch (err) {
+      target.innerHTML = `
+        <div class="notice-bar danger">
+          <div class="notice-content">
+            <strong>ไม่สามารถโหลดรายชื่อผู้ใช้งานได้</strong>
+            <span>${esc(err.message)} ${live ? '— หากเพิ่งอัปเดตโค้ด กรุณานำ Code.gs เวอร์ชันใหม่ไปวางใน Google Sheets แล้ว Deploy เป็น New version ก่อนครับ' : ''}</span>
+          </div>
+        </div>
+      `;
+      if (err?.code === 'UNAUTHORIZED') render();
+      return;
+    }
+
+    const users = usersCache || [];
+    const adminCount = users.filter((u) => isAdminRole(u.role)).length;
+    const managerCount = users.filter((u) => !isAdminRole(u.role)).length;
+    const activeCount = users.filter((u) => u.active).length;
+
+    target.innerHTML = `
+      <div class="kpi-grid" style="margin-bottom:1.15rem;">
+        <article class="kpi-card">
+          <div class="kpi-label"><span>บัญชีผู้ใช้งานทั้งหมด</span><span class="kpi-tag">AdminUsers</span></div>
+          <div class="kpi-value">${users.length}</div>
+          <div class="kpi-sub">เปิดใช้งานอยู่ ${activeCount} บัญชี · ${live ? 'ซิงค์ตรง Google Sheets' : 'โหมดสาธิตในเบราว์เซอร์'}</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label"><span>ผู้ดูแลระบบ (Admin)</span><span class="kpi-tag">Full Access</span></div>
+          <div class="kpi-value" style="color:var(--brand-primary);">${adminCount}</div>
+          <div class="kpi-sub">จัดการข้อมูล + เพิ่ม/แก้ไขสิทธิ์ผู้ใช้ + ตั้งค่า Apps Script</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label"><span>ผู้จัดการข้อมูล (Data Manager)</span><span class="kpi-tag">Data Ops</span></div>
+          <div class="kpi-value" style="color:var(--accent-birth);">${managerCount}</div>
+          <div class="kpi-sub">จัดการตารางข้อมูล, รายงานนำเข้าเอง, CSV, ซิงค์ OpenData และเปลี่ยนรหัสผ่านตนเอง</div>
+        </article>
+      </div>
+
+      ${
+        !live
+          ? `<div class="notice-bar warn" style="margin-bottom:1rem;">
+              <div class="notice-content">
+                <strong>กำลังทำงานในโหมดสาธิต (Local Preview)</strong>
+                <span>บัญชีผู้ใช้ที่เพิ่มตอนนี้จะบันทึกเฉพาะในเบราว์เซอร์นี้ หากต้องการให้เจ้าหน้าที่ท่านอื่นล็อกอินจากเครื่องอื่นได้ กรุณาเชื่อมต่อ Google Apps Script URL ในแท็บ "ตั้งค่า Apps Script"</span>
+              </div>
+            </div>`
+          : ''
+      }
+
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h3 class="panel-title">จัดการผู้ใช้งานและกำหนดสิทธิ์ (Users & Roles)</h3>
+            <p class="panel-desc">มอบสิทธิ์ให้บุคลากรใน สสจ./สสอ./รพ. เป็น <strong>ผู้ดูแลระบบ (Admin)</strong> หรือ <strong>ผู้จัดการข้อมูล (Data Manager)</strong></p>
+          </div>
+          <div class="toolbar-actions">
+            <button type="button" id="btn-refresh-users" class="btn btn-sm">รีเฟรชรายชื่อ</button>
+            <button type="button" id="btn-add-user" class="btn btn-primary">+ เพิ่มผู้ใช้งานใหม่</button>
+          </div>
+        </div>
+        <div tabindex="0" role="region" aria-label="ตารางรายชื่อผู้ใช้งานและสิทธิ์" class="table-wrapper">
+          <table class="stats-table">
+            <thead>
+              <tr>
+                <th>ชื่อผู้ใช้ (Username)</th>
+                <th>ชื่อ-นามสกุล / ชื่อที่แสดง</th>
+                <th>สิทธิ์ผู้ใช้งาน</th>
+                <th>กลุ่มงาน / หน่วยงาน</th>
+                <th>สถานะ</th>
+                <th>อัปเดตล่าสุด</th>
+                <th style="width:240px;">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${users
+                .map((u) => {
+                  const isSelf = String(u.username).toLowerCase() === String(session.user?.username || '').toLowerCase();
+                  const uIsAdmin = isAdminRole(u.role);
+                  return `
+                    <tr>
+                      <th scope="row" style="font-family:var(--font-mono);">${esc(u.username)} ${isSelf ? '<span class="pill-status info" style="margin-left:0.25rem;">คุณ</span>' : ''}</th>
+                      <td><strong>${esc(u.display_name)}</strong></td>
+                      <td><span class="pill-status ${uIsAdmin ? 'ok' : 'info'}">${esc(getRoleLabel(u.role))}</span></td>
+                      <td>${esc(u.department || '—')}</td>
+                      <td style="text-align:center;"><span class="pill-status ${u.active ? 'ok' : 'danger'}">${u.active ? 'เปิดใช้งาน' : 'ระงับสิทธิ์'}</span></td>
+                      <td style="font-family:var(--font-mono);font-size:0.8rem;">${esc(String(u.updated_at || u.created_at || '').replace('T', ' ').slice(0, 16) || '—')}</td>
+                      <td style="text-align:center;white-space:nowrap;">
+                        <button type="button" class="btn btn-sm" data-edit-user="${esc(u.username)}">แก้ไขสิทธิ์</button>
+                        <button type="button" class="btn btn-sm" data-reset-pw="${esc(u.username)}">รีเซ็ตรหัส</button>
+                        ${isSelf ? '' : `<button type="button" class="btn btn-sm btn-danger" data-del-user="${esc(u.username)}">ลบ</button>`}
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    target.querySelector('#btn-refresh-users').addEventListener('click', () => renderUsersView(target, session));
+    target.querySelector('#btn-add-user').addEventListener('click', () => openUserModal(null, target, session));
+
+    target.querySelectorAll('[data-edit-user]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = users.find((x) => x.username === btn.dataset.editUser);
+        if (u) openUserModal(u, target, session);
+      });
+    });
+
+    target.querySelectorAll('[data-reset-pw]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const u = users.find((x) => x.username === btn.dataset.resetPw);
+        if (u) openResetPasswordModal(u, target, session);
+      });
+    });
+
+    target.querySelectorAll('[data-del-user]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const uname = btn.dataset.delUser;
+        if (!window.confirm(`ยืนยันการลบบัญชีผู้ใช้ "${uname}" ออกจากระบบถาวร?`)) return;
+        try {
+          await deleteAdminUser(uname);
+          showToast(`ลบบัญชีผู้ใช้ ${uname} เรียบร้อยแล้ว`);
+          await reloadData();
+          renderUsersView(target, session);
+        } catch (err) {
+          handleAuthError(err);
+        }
+      });
+    });
+  }
+
+  function openUserModal(existing, target, session) {
+    const isEdit = Boolean(existing);
+    const currentRole = existing?.role || 'data_manager';
+
+    dialog.innerHTML = `
+      <div class="dialog-head">
+        <h1 id="modal-title">${isEdit ? `แก้ไขสิทธิ์ผู้ใช้งาน: ${esc(existing.username)}` : 'เพิ่มผู้ใช้งานใหม่ (Admin / Data Manager)'}</h1>
+        <button type="button" class="btn btn-sm" id="modal-close-x" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+      <form id="user-modal-form" class="dialog-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="u-username">ชื่อผู้ใช้ (Username · ภาษาอังกฤษ/ตัวเลข)</label>
+            <input id="u-username" name="username" class="field-input" value="${esc(existing?.username || '')}" ${isEdit ? 'readonly style="opacity:0.75;"' : ''} placeholder="เช่น somchai.pbn" pattern="[A-Za-z0-9._\\-]{3,32}" required>
+          </div>
+          <div class="field">
+            <label for="u-role">ระดับสิทธิ์ผู้ใช้งาน (Role)</label>
+            <select id="u-role" name="role" class="field-select" required>
+              <option value="data_manager" ${currentRole === 'data_manager' ? 'selected' : ''}>ผู้จัดการข้อมูล (Data Manager) — จัดการข้อมูล/รายงาน/CSV</option>
+              <option value="admin" ${currentRole === 'admin' ? 'selected' : ''}>ผู้ดูแลระบบ (Admin) — สิทธิ์เต็ม + จัดการผู้ใช้งาน</option>
+              ${currentRole === 'superadmin' ? '<option value="superadmin" selected>ผู้ดูแลระบบหลัก (Super Admin)</option>' : ''}
+            </select>
+          </div>
+          <div class="field full">
+            <label for="u-display-name">ชื่อ-นามสกุล หรือตำแหน่ง</label>
+            <input id="u-display-name" name="display_name" class="field-input" value="${esc(existing?.display_name || '')}" placeholder="เช่น นายสมชาย ใจดี (นักวิชาการสาธารณสุข)" required>
+          </div>
+          <div class="field full">
+            <label for="u-department">กลุ่มงาน / หน่วยงาน</label>
+            <input id="u-department" name="department" class="field-input" value="${esc(existing?.department || '')}" placeholder="เช่น กลุ่มงานพัฒนายุทธศาสตร์สาธารณสุข / สสอ.หล่มสัก">
+          </div>
+          ${
+            !isEdit
+              ? `
+                <div class="field">
+                  <label for="u-password">รหัสผ่านเริ่มต้น (อย่างน้อย 6 ตัวอักษร)</label>
+                  <input id="u-password" name="password" type="password" class="field-input" minlength="6" required>
+                </div>
+                <div class="field">
+                  <label for="u-password-confirm">ยืนยันรหัสผ่านเริ่มต้น</label>
+                  <input id="u-password-confirm" name="confirmPassword" type="password" class="field-input" minlength="6" required>
+                </div>
+              `
+              : ''
+          }
+          <div class="field full">
+            <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+              <input type="checkbox" name="active" ${existing ? (existing.active ? 'checked' : '') : 'checked'}>
+              เปิดใช้งานบัญชีนี้ (หากนำออก บัญชีจะไม่สามารถเข้าสู่ระบบได้)
+            </label>
+          </div>
+          <div class="calc-preview-box full">
+            <strong>สรุปขอบเขตสิทธิ์:</strong><br>
+            • <strong>ผู้จัดการข้อมูล (Data Manager):</strong> เพิ่ม/แก้ไข/ลบข้อมูลสถิติทุกตาราง, สร้างรายงานนำเข้าเอง (#5), นำเข้า CSV, สั่งซิงค์ MoPH Open Data และเปลี่ยนรหัสผ่านตนเองได้<br>
+            • <strong>ผู้ดูแลระบบ (Admin):</strong> ทำได้ทุกอย่างของผู้จัดการข้อมูล + เพิ่ม/แก้ไข/ลบบัญชีผู้ใช้ + รีเซ็ตรหัสผ่าน + ตั้งค่า Apps Script URL
+          </div>
+        </div>
+      </form>
+      <div class="dialog-foot">
+        <button type="button" class="btn" id="modal-cancel-btn">ยกเลิก</button>
+        <button type="submit" form="user-modal-form" class="btn btn-primary" id="modal-save-btn">${isEdit ? 'บันทึกการแก้ไขสิทธิ์' : 'สร้างบัญชีผู้ใช้งาน'}</button>
+      </div>
+    `;
+
+    const form = dialog.querySelector('#user-modal-form');
+    dialog.querySelector('#modal-close-x').addEventListener('click', () => dialog.close('cancel'));
+    dialog.querySelector('#modal-cancel-btn').addEventListener('click', () => dialog.close('cancel'));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = dialog.querySelector('#modal-save-btn');
+      const fd = new FormData(form);
+      const pw = String(fd.get('password') || '');
+      const confirmPw = String(fd.get('confirmPassword') || '');
+      if (!isEdit && pw !== confirmPw) {
+        showToast('รหัสผ่านเริ่มต้นและยืนยันรหัสผ่านไม่ตรงกัน', true);
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'กำลังบันทึก...';
+      try {
+        await upsertAdminUser({
+          username: String(fd.get('username') || '').trim().toLowerCase(),
+          display_name: String(fd.get('display_name') || '').trim(),
+          role: String(fd.get('role') || 'data_manager'),
+          department: String(fd.get('department') || '').trim(),
+          active: form.querySelector('[name="active"]').checked,
+          password: isEdit ? '' : pw,
+        });
+        dialog.close('saved');
+        showToast(isEdit ? 'บันทึกการแก้ไขสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว' : 'เพิ่มบัญชีผู้ใช้งานใหม่เรียบร้อยแล้ว');
+        await reloadData();
+        renderUsersView(target, session);
+      } catch (err) {
+        handleAuthError(err);
+        saveBtn.disabled = false;
+        saveBtn.textContent = isEdit ? 'บันทึกการแก้ไขสิทธิ์' : 'สร้างบัญชีผู้ใช้งาน';
+      }
+    });
+
+    dialog.showModal();
+  }
+
+  function openResetPasswordModal(userObj, target, session) {
+    dialog.innerHTML = `
+      <div class="dialog-head">
+        <h1 id="modal-title">รีเซ็ตรหัสผ่าน: ${esc(userObj.username)}</h1>
+        <button type="button" class="btn btn-sm" id="modal-close-x" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+      <form id="reset-pw-form" class="dialog-body">
+        <div class="form-grid">
+          <div class="field full">
+            <p class="panel-desc">กำลังตั้งรหัสผ่านใหม่ให้บัญชี <strong>${esc(userObj.display_name)}</strong> (<code>${esc(userObj.username)}</code>)</p>
+          </div>
+          <div class="field full">
+            <label for="rp-new">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label>
+            <input id="rp-new" name="newPassword" type="password" class="field-input" minlength="6" required>
+          </div>
+          <div class="field full">
+            <label for="rp-confirm">ยืนยันรหัสผ่านใหม่</label>
+            <input id="rp-confirm" name="confirmPassword" type="password" class="field-input" minlength="6" required>
+          </div>
+        </div>
+      </form>
+      <div class="dialog-foot">
+        <button type="button" class="btn" id="modal-cancel-btn">ยกเลิก</button>
+        <button type="submit" form="reset-pw-form" class="btn btn-primary" id="modal-save-btn">บันทึกรหัสผ่านใหม่</button>
+      </div>
+    `;
+
+    const form = dialog.querySelector('#reset-pw-form');
+    dialog.querySelector('#modal-close-x').addEventListener('click', () => dialog.close('cancel'));
+    dialog.querySelector('#modal-cancel-btn').addEventListener('click', () => dialog.close('cancel'));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const np = String(fd.get('newPassword') || '');
+      const cp = String(fd.get('confirmPassword') || '');
+      if (np !== cp) {
+        showToast('รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน', true);
+        return;
+      }
+      const saveBtn = dialog.querySelector('#modal-save-btn');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'กำลังบันทึก...';
+      try {
+        const res = await resetAdminUserPassword(userObj.username, np);
+        dialog.close('saved');
+        showToast(
+          res.savedTo === 'google_sheets'
+            ? `รีเซ็ตรหัสผ่านให้ ${userObj.username} ลง Google Sheets เรียบร้อยแล้ว`
+            : `รีเซ็ตรหัสผ่านให้ ${userObj.username} เรียบร้อยแล้ว (โหมด Local)`
+        );
+        renderUsersView(target, session);
+      } catch (err) {
+        handleAuthError(err);
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'บันทึกรหัสผ่านใหม่';
+      }
+    });
+
+    dialog.showModal();
+  }
+
+  /* ==================== SUBVIEW 5: AUDIT LOG ==================== */
   function renderAuditLog(target) {
     const { db } = getState();
     const logs = db.auditLog || [];
@@ -1066,7 +1403,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <div class="panel-head">
           <div>
             <h3 class="panel-title">ประวัติการแก้ไขข้อมูล (Audit Log)</h3>
-            <p class="panel-desc">บันทึกทุกการเพิ่ม แก้ไข ลบ ซิงค์ API และนำเข้า CSV (${logs.length} รายการล่าสุด)</p>
+            <p class="panel-desc">บันทึกทุกการเพิ่ม แก้ไข ลบ จัดการผู้ใช้งาน ซิงค์ API และนำเข้า CSV (${logs.length} รายการล่าสุด)</p>
           </div>
         </div>
         <div tabindex="0" role="region" aria-label="ประวัติการแก้ไขข้อมูล" class="table-wrapper">
@@ -1107,23 +1444,26 @@ export function createAdminController({ container, dialog, getState, reloadData,
     `;
   }
 
-  /* ==================== SUBVIEW 5: APPS SCRIPT SETUP & SECURITY ==================== */
-  function renderSetupView(target) {
+  /* ==================== SUBVIEW 6: APPS SCRIPT SETUP & CHANGE PASSWORD ==================== */
+  function renderSetupView(target, session) {
     const currentUrl = getApiUrl();
-    target.innerHTML = `
-      <div class="charts-grid">
+    const live = isLiveMode();
+    const isAdmin = isAdminRole(session.user?.role);
+
+    const appsScriptPanelHtml = isAdmin
+      ? `
         <div class="panel col-7">
           <div class="panel-head">
             <div>
               <h3 class="panel-title">เชื่อมต่อ Google Sheets (17 แท็บ) & MoPH Open Data ผ่าน Apps Script</h3>
-              <p class="panel-desc">ผูกหน้าเว็บ GitHub Pages ให้ซิงค์ฐานข้อมูล Google Sheets และดึง API จาก opendata.moph.go.th แบบเรียลไทม์</p>
+              <p class="panel-desc">ผูกหน้าเว็บ GitHub Pages ให้ซิงค์ฐานข้อมูล Google Sheets, บันทึกรหัสผ่าน/สิทธิ์ผู้ใช้งาน และดึง API แบบเรียลไทม์</p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:1rem;">
             <div class="field">
               <label for="gas-url-input">Google Apps Script Web App URL</label>
               <input id="gas-url-input" type="url" class="field-input" value="${esc(currentUrl)}" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
-              <small>หากต้องการให้ทุกเครื่องเชื่อมต่ออัตโนมัติ ให้นำ URL นี้ไปวางใน <code>assets/js/config.js</code> บน GitHub ด้วยครับ</small>
+              <small>เมื่อบันทึกหรือเปลี่ยน URL ระบบจะให้เข้าสู่ระบบใหม่เพื่อรับเซสชันที่ตรงกับ Google Sheets (หากต้องการให้ทุกเครื่องเชื่อมอัตโนมัติ ให้วาง URL ใน <code>assets/js/config.js</code> ด้วย)</small>
             </div>
             <div class="toolbar-actions">
               <button type="button" id="btn-test-gas" class="btn">ทดสอบการเชื่อมต่อ (Ping)</button>
@@ -1135,117 +1475,180 @@ export function createAdminController({ container, dialog, getState, reloadData,
             <hr style="border:0;border-top:1px solid var(--border-hairline);margin:0.25rem 0;">
 
             <div>
-              <h4 style="font-size:0.95rem;margin-bottom:0.4rem;">ขั้นตอนเปิดใช้งาน API ใน Google Sheets (~1 นาที)</h4>
+              <h4 style="font-size:0.95rem;margin-bottom:0.4rem;">ขั้นตอนเปิดใช้งาน / อัปเดต API ใน Google Sheets (~1 นาที)</h4>
               <ol class="steps-list">
                 <li>เปิดฐานข้อมูล <a href="${DEFAULT_CONFIG.SPREADSHEET_URL}" target="_blank" rel="noopener noreferrer">ฐานข้อมูลศูนย์ข้อมูลสถิติสาธารณสุข จ.เพชรบูรณ์ ↗</a></li>
                 <li>เลือกเมนู <strong>ส่วนขยาย (Extensions) → Apps Script</strong></li>
-                <li>กดปุ่ม "คัดลอกโค้ด Code.gs" ด้านล่าง แล้วนำไปวางทับโค้ดเดิมใน <code>Code.gs</code> แล้วกดบันทึก</li>
-                <li>กด <strong>Deploy → New deployment → Web app</strong> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>)</li>
-                <li>(ทางเลือก) ใน Apps Script กดรันฟังก์ชัน <code>setupDailyAutoSyncTrigger</code> เพื่อซิงค์ MoPH Open Data อัตโนมัติทุกวัน 06:00 น.</li>
+                <li>กดปุ่ม "คัดลอกโค้ด Code.gs" ด้านล่าง แล้ววางทับโค้ดเดิมทั้งหมดใน <code>Code.gs</code> แล้วกดบันทึก</li>
+                <li>หาก Deploy ครั้งแรก: กด <strong>Deploy → New deployment → Web app</strong> (Execute as: <strong>Me</strong>, Who has access: <strong>Anyone</strong>) · หากอัปเดตโค้ดเดิม: กด <strong>Deploy → Manage deployments → แก้ไข (ไอคอนดินสอ) → Version: New version → Deploy</strong></li>
                 <li>คัดลอก Web App URL มาวางด้านบนแล้วกดบันทึก</li>
               </ol>
               <div style="margin-top:0.85rem;display:flex;gap:0.5rem;flex-wrap:wrap;">
-                <button type="button" id="btn-copy-gas-code" class="btn btn-primary btn-sm">คัดลอกโค้ด Code.gs (เวอร์ชัน 6 แหล่งข้อมูล)</button>
+                <button type="button" id="btn-copy-gas-code" class="btn btn-primary btn-sm">คัดลอกโค้ด Code.gs (เวอร์ชัน RBAC + ยุทธศาสตร์)</button>
                 <a href="./apps-script/Code.gs" target="_blank" class="btn btn-sm">เปิดดูไฟล์ Code.gs</a>
               </div>
             </div>
           </div>
         </div>
+      `
+      : '';
 
-        <div class="panel col-5">
+    const passwordColClass = isAdmin ? 'col-5' : 'col-12';
+
+    target.innerHTML = `
+      <div class="charts-grid">
+        ${appsScriptPanelHtml}
+
+        <div class="panel ${passwordColClass}">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">ความปลอดภัยและการจัดการข้อมูล</h3>
-              <p class="panel-desc">เปลี่ยนรหัสผ่านผู้ดูแลระบบ หรือรีเซ็ตข้อมูลโหมดสาธิต</p>
+              <h3 class="panel-title">เปลี่ยนรหัสผ่านบัญชี: ${esc(session.user?.username)}</h3>
+              <p class="panel-desc">สิทธิ์ปัจจุบัน: ${esc(getRoleLabel(session.user?.role))}</p>
             </div>
           </div>
-          <div class="panel-body" style="display:flex;flex-direction:column;gap:1.25rem;">
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:1.1rem;">
+            <div class="notice-bar ${live ? 'ok' : 'warn'}" style="margin-bottom:0;">
+              <div class="notice-content">
+                <strong>${live ? 'บันทึกตรงลงฐานข้อมูล Google Sheets (แท็บ AdminUsers)' : 'กำลังอยู่ในโหมดสาธิตในเบราว์เซอร์ (Local Preview)'}</strong>
+                <span>${
+                  live
+                    ? 'เมื่อเปลี่ยนรหัสผ่านสำเร็จ รหัสผ่านใหม่จะมีผลทันทีบนทุกอุปกรณ์และบันทึกประวัติไว้ใน AuditLog'
+                    : 'การเปลี่ยนรหัสผ่านในโหมดสาธิตจะบันทึกเฉพาะในเบราว์เซอร์นี้เท่านั้น — หากต้องการบันทึกลง Google Sheets จริง กรุณาเชื่อมต่อ Apps Script URL แล้วเข้าสู่ระบบใหม่ก่อน'
+                }</span>
+              </div>
+            </div>
+
             <form id="change-pw-form" class="form-grid">
               <div class="field full">
                 <label for="cur-pw">รหัสผ่านเดิม</label>
-                <input id="cur-pw" name="currentPassword" type="password" class="field-input" required>
+                <input id="cur-pw" name="currentPassword" type="password" autocomplete="current-password" class="field-input" required>
               </div>
               <div class="field full">
                 <label for="new-pw">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label>
-                <input id="new-pw" name="newPassword" type="password" class="field-input" minlength="6" required>
+                <input id="new-pw" name="newPassword" type="password" autocomplete="new-password" class="field-input" minlength="6" required>
+              </div>
+              <div class="field full">
+                <label for="confirm-new-pw">ยืนยันรหัสผ่านใหม่</label>
+                <input id="confirm-new-pw" name="confirmNewPassword" type="password" autocomplete="new-password" class="field-input" minlength="6" required>
               </div>
               <div class="full">
-                <button type="submit" class="btn btn-primary btn-sm">เปลี่ยนรหัสผ่าน</button>
+                <button type="submit" id="btn-submit-change-pw" class="btn btn-primary btn-sm">บันทึกรหัสผ่านใหม่</button>
               </div>
             </form>
-            <hr style="border:0;border-top:1px solid var(--border-hairline);margin:0;">
-            <div>
-              <p style="font-size:0.82rem;color:var(--ink-secondary);margin-bottom:0.75rem;">
-                Spreadsheet ID: <code>${DEFAULT_CONFIG.SPREADSHEET_ID}</code><br>
-                รหัสจังหวัด: <code>67</code> (เขตสุขภาพที่ 2)<br>
-                โฟลเดอร์ Drive: <a href="${DEFAULT_CONFIG.DRIVE_FOLDER_URL}" target="_blank" rel="noopener noreferrer">service core ↗</a>
-              </p>
-              <button type="button" id="btn-reset-local" class="btn btn-sm">รีเซ็ตข้อมูลโหมดสาธิตกลับเป็นค่าตั้งต้น</button>
-            </div>
+            <div id="change-pw-status" style="font-size:0.85rem;"></div>
+
+            ${
+              isAdmin
+                ? `
+                  <hr style="border:0;border-top:1px solid var(--border-hairline);margin:0;">
+                  <div>
+                    <p style="font-size:0.82rem;color:var(--ink-secondary);margin-bottom:0.75rem;">
+                      Spreadsheet ID: <code>${DEFAULT_CONFIG.SPREADSHEET_ID}</code><br>
+                      รหัสจังหวัด: <code>67</code> (เขตสุขภาพที่ 2)<br>
+                      โฟลเดอร์ Drive: <a href="${DEFAULT_CONFIG.DRIVE_FOLDER_URL}" target="_blank" rel="noopener noreferrer">service core ↗</a>
+                    </p>
+                    <button type="button" id="btn-reset-local" class="btn btn-sm">รีเซ็ตข้อมูลโหมดสาธิตกลับเป็นค่าตั้งต้น</button>
+                  </div>
+                `
+                : ''
+            }
           </div>
         </div>
       </div>
     `;
 
-    const urlInput = target.querySelector('#gas-url-input');
-    const resultBox = target.querySelector('#gas-test-result');
+    if (isAdmin) {
+      const urlInput = target.querySelector('#gas-url-input');
+      const resultBox = target.querySelector('#gas-test-result');
 
-    target.querySelector('#btn-test-gas').addEventListener('click', async () => {
-      resultBox.textContent = 'กำลังทดสอบเชื่อมต่อ...';
-      try {
-        const res = await testAppsScriptConnection(urlInput.value);
-        resultBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ เชื่อมต่อสำเร็จ: ${esc(res.spreadsheetName)}</span>`;
-      } catch (err) {
-        resultBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
-      }
-    });
-
-    target.querySelector('#btn-save-gas').addEventListener('click', async () => {
-      const val = urlInput.value.trim();
-      setApiUrl(val);
-      showToast(val ? 'บันทึก URL แล้ว กำลังดึงข้อมูลจาก Google Sheets...' : 'ล้าง URL แล้ว กลับสู่โหมด Local');
-      await reloadData();
-      render();
-    });
-
-    target.querySelector('#btn-clear-gas')?.addEventListener('click', async () => {
-      setApiUrl('');
-      showToast('เปลี่ยนเป็นโหมดสาธิตในเบราว์เซอร์แล้ว');
-      await reloadData();
-      render();
-    });
-
-    target.querySelector('#btn-copy-gas-code').addEventListener('click', async () => {
-      try {
-        if (!cachedGasCode) {
-          const res = await fetch('./apps-script/Code.gs');
-          cachedGasCode = await res.text();
+      target.querySelector('#btn-test-gas').addEventListener('click', async () => {
+        resultBox.textContent = 'กำลังทดสอบเชื่อมต่อ...';
+        try {
+          const res = await testAppsScriptConnection(urlInput.value);
+          resultBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ เชื่อมต่อสำเร็จ: ${esc(res.spreadsheetName)}</span>`;
+        } catch (err) {
+          resultBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
         }
-        await navigator.clipboard.writeText(cachedGasCode);
-        showToast('คัดลอกโค้ด Code.gs ลงคลิปบอร์ดแล้ว');
-      } catch {
-        showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณากดเปิดดูไฟล์ Code.gs', true);
-      }
-    });
+      });
 
+      target.querySelector('#btn-save-gas').addEventListener('click', async () => {
+        const val = urlInput.value.trim();
+        const { changed } = setApiUrl(val);
+        showToast(
+          val
+            ? changed
+              ? 'บันทึก Apps Script URL แล้ว กรุณาเข้าสู่ระบบใหม่อีกครั้งเพื่อรับสิทธิ์จาก Google Sheets'
+              : 'บันทึก URL แล้ว กำลังดึงข้อมูลจาก Google Sheets...'
+            : 'ล้าง URL แล้ว กลับสู่โหมดสาธิตในเบราว์เซอร์'
+        );
+        await reloadData();
+        render();
+      });
+
+      target.querySelector('#btn-clear-gas')?.addEventListener('click', async () => {
+        setApiUrl('');
+        showToast('เปลี่ยนเป็นโหมดสาธิตในเบราว์เซอร์แล้ว กรุณาเข้าสู่ระบบใหม่');
+        await reloadData();
+        render();
+      });
+
+      target.querySelector('#btn-copy-gas-code').addEventListener('click', async () => {
+        try {
+          if (!cachedGasCode) {
+            const res = await fetch('./apps-script/Code.gs', { cache: 'no-store' });
+            cachedGasCode = await res.text();
+          }
+          await navigator.clipboard.writeText(cachedGasCode);
+          showToast('คัดลอกโค้ด Code.gs ลงคลิปบอร์ดแล้ว');
+        } catch {
+          showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณากดเปิดดูไฟล์ Code.gs', true);
+        }
+      });
+
+      target.querySelector('#btn-reset-local').addEventListener('click', async () => {
+        if (!window.confirm('ยืนยันรีเซ็ตข้อมูลในโหมดสาธิตกลับเป็นค่าตั้งต้น?')) return;
+        await resetLocalDb();
+        await reloadData();
+        showToast('รีเซ็ตข้อมูลโหมดสาธิตเรียบร้อยแล้ว');
+        render();
+      });
+    }
+
+    const pwStatus = target.querySelector('#change-pw-status');
     target.querySelector('#change-pw-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      try {
-        await changeAdminPassword(String(fd.get('currentPassword')), String(fd.get('newPassword')));
-        e.target.reset();
-        showToast('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว');
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    });
+      const curPw = String(fd.get('currentPassword') || '');
+      const newPw = String(fd.get('newPassword') || '');
+      const confirmPw = String(fd.get('confirmNewPassword') || '');
 
-    target.querySelector('#btn-reset-local').addEventListener('click', async () => {
-      if (!window.confirm('ยืนยันรีเซ็ตข้อมูลในโหมดสาธิตกลับเป็นค่าตั้งต้น?')) return;
-      await resetLocalDb();
-      await reloadData();
-      showToast('รีเซ็ตข้อมูลโหมดสาธิตเรียบร้อยแล้ว');
-      render();
+      if (newPw !== confirmPw) {
+        pwStatus.innerHTML = '<span style="color:var(--accent-danger);font-weight:600;">✕ รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน</span>';
+        showToast('รหัสผ่านใหม่และยืนยันรหัสผ่านไม่ตรงกัน', true);
+        return;
+      }
+
+      const btn = target.querySelector('#btn-submit-change-pw');
+      btn.disabled = true;
+      btn.textContent = 'กำลังบันทึกรหัสผ่านใหม่...';
+      pwStatus.textContent = '';
+
+      try {
+        const res = await changeAdminPassword(curPw, newPw);
+        e.target.reset();
+        const msg =
+          res.savedTo === 'google_sheets'
+            ? `บันทึกรหัสผ่านใหม่ของ ${res.username} ลง Google Sheets (AdminUsers) เรียบร้อยแล้ว`
+            : `บันทึกรหัสผ่านใหม่ของ ${res.username} ในเบราว์เซอร์นี้เรียบร้อยแล้ว (โหมด Local)`;
+        pwStatus.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
+        showToast(msg);
+      } catch (err) {
+        pwStatus.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+        handleAuthError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'บันทึกรหัสผ่านใหม่';
+      }
     });
   }
 
