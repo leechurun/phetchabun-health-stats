@@ -25,6 +25,7 @@ const PASSWORD_SALT = 'pbh-stats-v1:';
 const SESSION_TTL_SECONDS = 21600; // 6 hours
 const MOPH_OPENDATA_ENDPOINT = 'https://opendata.moph.go.th/api/report_data';
 const PBHSI_API_URL = 'https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec?api=getData';
+const HCODE_DASHBOARD_URL = 'https://hcode.moph.go.th/dashboard/';
 
 const PHETCHABUN_DISTRICTS_ = {
   '6701': 'อำเภอเมืองเพชรบูรณ์',
@@ -624,6 +625,246 @@ function syncDopaPopulation_(ss, yearBe, monthNum, includeSubdistricts, dryRun) 
   return summary;
 }
 
+function mapFacilityTypeFromHcode_(rawType, nameTh) {
+  const t = String(rawType || '').trim();
+  const n = String(nameTh || '').trim();
+  if (t === 'รพท.' || n.indexOf('โรงพยาบาลเพชรบูรณ์') !== -1 || n.indexOf('โรงพยาบาลหล่มสัก') !== -1 || n.indexOf('โรงพยาบาลวิเชียรบุรี') !== -1) {
+    return { facility_type: 'โรงพยาบาลทั่วไป', service_level: n.indexOf('เพชรบูรณ์') !== -1 ? 'S' : 'M1', jurisdiction: 'กระทรวงสาธารณสุข' };
+  }
+  if (t === 'รพช.' || (n.indexOf('โรงพยาบาล') === 0 && n.indexOf('ส่งเสริมสุขภาพตำบล') === -1 && n.indexOf('ค่าย') === -1)) {
+    return { facility_type: 'โรงพยาบาลชุมชน', service_level: 'F2', jurisdiction: 'กระทรวงสาธารณสุข' };
+  }
+  if (t === 'รพ.สต.' || n.indexOf('ส่งเสริมสุขภาพตำบล') !== -1 || n.indexOf('รพ.สต.') !== -1) {
+    return { facility_type: 'รพ.สต.', service_level: 'ปฐมภูมิ', jurisdiction: 'อบจ.เพชรบูรณ์ / สธ.' };
+  }
+  if (t === 'สสช.' || n.indexOf('สถานบริการสาธารณสุขชุมชน') !== -1 || n.indexOf('ศูนย์สุขภาพชุมชน') !== -1) {
+    return { facility_type: 'ศูนย์บริการสาธารณสุข', service_level: 'ปฐมภูมิ', jurisdiction: 'กระทรวงสาธารณสุข / อปท.' };
+  }
+  return { facility_type: t || 'หน่วยบริการสุขภาพ', service_level: 'ปฐมภูมิ', jurisdiction: 'กระทรวงสาธารณสุข' };
+}
+
+function normalizeHcodeJsonRow_(r) {
+  const hcode5 = String(r.hcode || r.hospcode || r.code5 || r.hcode5 || r.unit_id || r.code || '').trim();
+  const hcode9 = String(r.hcode9 || r.code9 || r.new_code || r.hcode_9 || '').trim();
+  const code = hcode5 || hcode9;
+  const name = String(r.name_th || r.name || r.hname || r.hospname || r.unit_name || r.org_name || '').trim();
+  if (!code || !name) return null;
+
+  // Check province filter (only Phetchabun = 67)
+  const prov = String(r.province_code || r.provcode || r.chwpart || r.changwat || r.province || '').trim();
+  const distRaw = String(r.district_code || r.distcode || r.amphur_code || r.ampcode || '').trim();
+  const subRaw = String(r.subdistrict_code || r.subdistrict_id || r.tambon_code || '').trim();
+  if (prov && prov !== '67' && prov.indexOf('เพชรบูรณ์') === -1) return null;
+  if (!prov && distRaw && distRaw.indexOf('67') !== 0) return null;
+
+  let dCode = '';
+  if (/^67\d{2}$/.test(distRaw)) dCode = distRaw;
+  else if (/^67\d{4}$/.test(subRaw)) dCode = subRaw.slice(0, 4);
+  else if (/^\d{2}$/.test(distRaw) && PHETCHABUN_DISTRICTS_['67' + distRaw]) dCode = '67' + distRaw;
+
+  const distTh = PHETCHABUN_DISTRICTS_[dCode] || String(r.district_th || r.amphur || r.district || '').trim();
+  const subTh = String(r.subdistrict_th || r.tambon || r.subdistrict || '').replace(/^ตำบล/, '').trim();
+  const mapped = mapFacilityTypeFromHcode_(r.facility_type || r.unit_type || r.type || r.hostype, name);
+  const beds = r.beds_framework !== undefined && r.beds_framework !== '' ? Number(r.beds_framework) : (r.beds !== undefined && r.beds !== '' ? Number(r.beds) : '');
+
+  return {
+    hcode: code,
+    name_th: name,
+    facility_type: String(r.facility_type || mapped.facility_type),
+    service_level: String(r.service_level || r.level || mapped.service_level),
+    jurisdiction: String(r.jurisdiction || r.affiliation || r.ministry || mapped.jurisdiction),
+    district_code: dCode,
+    district_th: distTh,
+    subdistrict_th: subTh,
+    beds_framework: isNaN(beds) ? '' : beds,
+    beds_actual: r.beds_actual !== undefined && r.beds_actual !== '' ? Number(r.beds_actual) : '',
+    status: String(r.status || 'เปิดบริการ'),
+    source_id: 'src-03',
+    updated_year: Number(r.updated_year || 2569),
+    notes: hcode9 && hcode5 ? ('รหัส 9 หลัก HCODE: ' + hcode9) : String(r.notes || 'นำเข้าจากระบบ HCODE สธ.'),
+  };
+}
+
+/**
+ * Sync HealthFacilities from either:
+ * - mode='pbhsi': 174 official Phetchabun HCODE units (DIM_HEALTH_UNIT + DIM_SUBDISTRICT)
+ * - mode='url': Direct JSON API endpoint from hcode.moph.go.th (with optional API token)
+ * Preserves existing bed counts and service levels for matched hospitals!
+ */
+function syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun) {
+  let incoming = [];
+  let sourceLabel = '';
+
+  if (mode === 'url') {
+    const cleanUrl = String(apiUrl || '').trim();
+    if (!cleanUrl || cleanUrl.indexOf('http') !== 0) {
+      throw new Error('กรุณาระบุ URL ปลายทาง HCODE API ที่ถูกต้อง (ขึ้นต้นด้วย https://)');
+    }
+    const headers = { 'Accept': 'application/json', 'User-Agent': 'PHIC-Phetchabun/2.0' };
+    if (apiToken) {
+      const tk = String(apiToken).trim();
+      headers['Authorization'] = tk.indexOf('Bearer ') === 0 ? tk : ('Bearer ' + tk);
+      headers['x-api-key'] = tk;
+    }
+    const res = UrlFetchApp.fetch(cleanUrl, { method: 'get', headers: headers, muteHttpExceptions: true, followRedirects: true });
+    const code = res.getResponseCode();
+    const txt = (res.getContentText() || '').trim();
+    if (code < 200 || code >= 300) {
+      throw new Error('ปลายทาง HCODE ตอบกลับ HTTP ' + code + ' (หากเป็นเว็บ hcode.moph.go.th อาจติด Cloudflare สำหรับ IP ต่างประเทศ แนะนำใช้โหมดคัดลอกตาราง/วาง JSON จากหน้าเว็บแทน)');
+    }
+    if (!txt || (txt[0] !== '[' && txt[0] !== '{')) {
+      throw new Error('ปลายทางไม่ได้ส่งข้อมูล JSON กลับมา (อาจติดหน้าป้องกัน Cloudflare)');
+    }
+    const parsed = JSON.parse(txt);
+    const arr = Array.isArray(parsed) ? parsed : (parsed.data || parsed.rows || parsed.items || parsed.result || []);
+    arr.forEach(function (r) {
+      const norm = normalizeHcodeJsonRow_(r);
+      if (norm) incoming.push(norm);
+    });
+    sourceLabel = 'HCODE API URL (' + cleanUrl.slice(0, 60) + ')';
+  } else {
+    // Default reliable mode: PB-HSI DIM_HEALTH_UNIT (174 official Phetchabun HCODE units)
+    const res = UrlFetchApp.fetch(PBHSI_API_URL, { method: 'get', muteHttpExceptions: true, followRedirects: true });
+    if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) {
+      throw new Error('ไม่สามารถเชื่อมต่อฐานทะเบียนหน่วยบริการ PB-HSI (HTTP ' + res.getResponseCode() + ')');
+    }
+    const raw = JSON.parse(res.getContentText());
+    const units = Array.isArray(raw.DIM_HEALTH_UNIT) ? raw.DIM_HEALTH_UNIT : [];
+    const subMap = {};
+    (Array.isArray(raw.DIM_SUBDISTRICT) ? raw.DIM_SUBDISTRICT : []).forEach(function (s) {
+      subMap[String(s.subdistrict_id || '').trim()] = s;
+    });
+    units.forEach(function (u) {
+      const sub = subMap[String(u.subdistrict_id || '').trim()] || {};
+      const dCode = String(sub.district_id || String(u.subdistrict_id || '').slice(0, 4)).trim();
+      const mapped = mapFacilityTypeFromHcode_(u.unit_type, u.unit_name);
+      incoming.push({
+        hcode: String(u.unit_id || '').trim(),
+        name_th: String(u.unit_name || '').trim(),
+        facility_type: mapped.facility_type,
+        service_level: mapped.service_level,
+        jurisdiction: mapped.jurisdiction,
+        district_code: dCode,
+        district_th: PHETCHABUN_DISTRICTS_[dCode] || '',
+        subdistrict_th: String(sub.subdistrict_name_th || '').replace(/^ตำบล/, '').trim(),
+        beds_framework: '',
+        beds_actual: '',
+        status: 'เปิดบริการ',
+        source_id: 'src-03',
+        updated_year: 2569,
+        notes: 'ซิงค์ทะเบียน HCODE จ.เพชรบูรณ์ (' + String(u.unit_type || '') + ' · รหัสตำบล ' + String(u.subdistrict_id || '') + ')',
+      });
+    });
+    sourceLabel = 'HCODE ทะเบียนหน่วยบริการ จ.เพชรบูรณ์ (174 แห่ง)';
+  }
+
+  if (!incoming.length) {
+    throw new Error('ไม่พบรายการหน่วยบริการในจังหวัดเพชรบูรณ์ (รหัส 67) จากแหล่งข้อมูลที่ระบุ');
+  }
+
+  if (dryRun) {
+    return { mode: mode || 'pbhsi', source: sourceLabel, matchedCount: incoming.length, sample: incoming.slice(0, 3), dryRun: true };
+  }
+
+  const sheet = ss.getSheetByName('HealthFacilities');
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const hcodeIdx = headers.indexOf('hcode');
+  const nameIdx = headers.indexOf('name_th');
+
+  function facNameKey_(s) {
+    return String(s || '')
+      .replace(/โรงพยาบาลสมเด็จพระยุพราช/g, 'รพ')
+      .replace(/โรงพยาบาลส่งเสริมสุขภาพตำบล/g, 'รพสต')
+      .replace(/โรงพยาบาล/g, 'รพ')
+      .replace(/รพ\.สต\./g, 'รพสต')
+      .replace(/รพ\./g, 'รพ')
+      .replace(/ศูนย์สุขภาพชุมชนเมือง|ศูนย์สุขภาพชุมชน/g, 'ศสม')
+      .replace(/[\s().,\-]/g, '')
+      .toLowerCase();
+  }
+
+  const existingRows = [];
+  const existingByHcode = {};
+  const existingByNameKey = {};
+  for (let i = 1; i < values.length; i++) {
+    const obj = {};
+    for (let c = 0; c < headers.length; c++) obj[headers[c]] = values[i][c];
+    const hc = String(values[i][hcodeIdx] || '').trim();
+    const nm = String(values[i][nameIdx] || '').trim();
+    const nk = facNameKey_(nm);
+    const entry = { rowNum: i + 1, hcode: hc, nameKey: nk, obj: obj };
+    existingRows.push(entry);
+    if (hc && !existingByHcode[hc]) existingByHcode[hc] = entry;
+    if (nk && !existingByNameKey[nk]) existingByNameKey[nk] = entry;
+  }
+
+  // Deterministic 3-pass non-overlapping match so shifted seed HCODEs never collide
+  const usedRowNums = {};
+  const matchedEntries = new Array(incoming.length);
+
+  // Pass 1: exact HCODE + canonical name match
+  incoming.forEach(function (rec, idx) {
+    const entry = existingByHcode[rec.hcode];
+    if (entry && !usedRowNums[entry.rowNum] && entry.nameKey === facNameKey_(rec.name_th)) {
+      usedRowNums[entry.rowNum] = true;
+      matchedEntries[idx] = entry;
+    }
+  });
+  // Pass 2: canonical name match (migrates legacy seed HCODEs while keeping beds & service_level)
+  incoming.forEach(function (rec, idx) {
+    if (matchedEntries[idx]) return;
+    const entry = existingByNameKey[facNameKey_(rec.name_th)];
+    if (entry && !usedRowNums[entry.rowNum]) {
+      usedRowNums[entry.rowNum] = true;
+      matchedEntries[idx] = entry;
+    }
+  });
+  // Pass 3: HCODE-only match for renamed units
+  incoming.forEach(function (rec, idx) {
+    if (matchedEntries[idx]) return;
+    const entry = existingByHcode[rec.hcode];
+    if (entry && !usedRowNums[entry.rowNum]) {
+      usedRowNums[entry.rowNum] = true;
+      matchedEntries[idx] = entry;
+    }
+  });
+
+  const toAppend = [];
+  let updatedCount = 0;
+  incoming.forEach(function (rec, idx) {
+    const match = matchedEntries[idx];
+    if (match) {
+      const keepRoyalName = String(match.obj.name_th || '').indexOf('สมเด็จพระยุพราช') !== -1 && rec.name_th.indexOf('สมเด็จพระยุพราช') === -1;
+      const merged = Object.assign({}, match.obj, rec, {
+        id: match.obj.id || ('fac-' + rec.hcode),
+        name_th: keepRoyalName ? match.obj.name_th : rec.name_th,
+        beds_framework: rec.beds_framework !== '' ? rec.beds_framework : match.obj.beds_framework,
+        beds_actual: rec.beds_actual !== '' ? rec.beds_actual : match.obj.beds_actual,
+        service_level: match.obj.service_level && match.obj.service_level !== 'ปฐมภูมิ' ? match.obj.service_level : rec.service_level,
+      });
+      const rowArr = headers.map(function (h) { return merged[h] === undefined || merged[h] === null ? '' : merged[h]; });
+      sheet.getRange(match.rowNum, 1, 1, headers.length).setValues([rowArr]);
+      updatedCount++;
+    } else {
+      rec.id = 'fac-' + rec.hcode;
+      const rowArr = headers.map(function (h) { return rec[h] === undefined || rec[h] === null ? '' : rec[h]; });
+      toAppend.push(rowArr);
+    }
+  });
+
+  if (toAppend.length) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, headers.length).setValues(toAppend);
+  }
+
+  setConfigValue_(ss, 'lastUpdated', nowThaiDisplay_() + ' น. (ICT)');
+  updateDataSourceTimestamp_(ss, 'src-03', 'synced');
+  appendSyncLog_(ss, 'src-03', sourceLabel, mode === 'url' ? String(apiUrl) : HCODE_DASHBOARD_URL, 2569, 'SUCCESS', incoming.length, 'เพิ่มใหม่ ' + toAppend.length + ' / อัปเดต ' + updatedCount + ' หน่วยบริการ');
+  SpreadsheetApp.flush();
+
+  return { mode: mode || 'pbhsi', source: sourceLabel, matchedCount: incoming.length, inserted: toAppend.length, updated: updatedCount };
+}
+
 /**
  * HTTP GET handler: ?action=ping | ?action=getAll
  */
@@ -1097,6 +1338,31 @@ function doPost(e) {
         const msg = String(dopaErr && dopaErr.message ? dopaErr.message : dopaErr);
         if (!dryRun) {
           appendSyncLog_(ss, 'src-06', 'DOPA ผ่าน PB-HSI', 'PB-HSI ?api=getData', yearBe, 'ERROR', 0, msg);
+          SpreadsheetApp.flush();
+        }
+        return jsonResponse_({ ok: false, error: msg });
+      }
+    }
+
+    if (action === 'syncHcodeFacilities') {
+      if (!canEditData_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์ซิงค์ทะเบียนหน่วยบริการ' });
+      }
+      const mode = String(body.mode || 'pbhsi');
+      const apiUrl = String(body.apiUrl || '');
+      const apiToken = String(body.apiToken || '');
+      const dryRun = Boolean(body.dryRun);
+      try {
+        const summary = syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun);
+        if (!dryRun) {
+          appendAudit_(ss, session.username, 'API_SYNC', 'HealthFacilities', 'hcode-' + mode, 'ซิงค์หน่วยบริการ HCODE (' + summary.matchedCount + ' แห่ง: เพิ่มใหม่ ' + summary.inserted + ' / อัปเดต ' + summary.updated + ')');
+          SpreadsheetApp.flush();
+        }
+        return jsonResponse_({ ok: true, summary: summary });
+      } catch (hcodeErr) {
+        const msg = String(hcodeErr && hcodeErr.message ? hcodeErr.message : hcodeErr);
+        if (!dryRun) {
+          appendSyncLog_(ss, 'src-03', 'HCODE สธ.', apiUrl || HCODE_DASHBOARD_URL, 2569, 'ERROR', 0, msg);
           SpreadsheetApp.flush();
         }
         return jsonResponse_({ ok: false, error: msg });

@@ -15,6 +15,7 @@ export const DEFAULT_CONFIG = {
   DRIVE_FOLDER_URL: 'https://drive.google.com/drive/folders/1Oqdedl_IQ4I7GI-xfevSxjicxyt4Bgij',
   GITHUB_REPO_URL: 'https://github.com/leechurun/phetchabun-health-stats',
   STRATEGIC_PORTAL_URL: 'https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec',
+  HCODE_DASHBOARD_URL: 'https://hcode.moph.go.th/dashboard/',
 
   AGENCY_TH: 'สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์',
   AGENCY_EN: 'Phetchabun Provincial Public Health Office',
@@ -29,7 +30,7 @@ export const DEFAULT_CONFIG = {
 
   STORAGE_KEYS: {
     API_URL: 'pbh_stats_apps_script_url',
-    LOCAL_DB: 'pbh_stats_local_db_v5',
+    LOCAL_DB: 'pbh_stats_local_db_v6',
     LOCAL_USERS: 'pbh_stats_local_users_v1',
     SESSION: 'pbh_stats_admin_session',
     LANG: 'pbh_stats_lang_mode',

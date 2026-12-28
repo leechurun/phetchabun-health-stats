@@ -24,6 +24,7 @@ import {
   bulkImportRecords,
   triggerMophOpenDataSync,
   triggerDopaSync,
+  triggerHcodeSync,
   testAppsScriptConnection,
   changeAdminPassword,
   resetLocalDb,
@@ -445,8 +446,65 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <article class="panel col-12">
           <div class="panel-head">
             <div>
+              <h3 class="panel-title">นำเข้า / ซิงค์ข้อมูลหน่วยบริการจาก HCODE สธ. (<code>hcode.moph.go.th/dashboard/</code>) — ช่องทางเพิ่มเติมนอกเหนือ CSV</h3>
+              <p class="panel-desc">รองรับทั้ง 1) ซิงค์ทะเบียนหน่วยบริการ 174 แห่งอัตโนมัติ (ครบ 155 รพ.สต. + รพ.รัฐ + สสช.) 2) คัดลอกตาราง/วาง JSON จากหน้า <code>hcode.moph.go.th/dashboard/</code> โดยตรง และ 3) เชื่อม HCODE API URL</p>
+            </div>
+            <div class="toolbar-actions">
+              <a href="${DEFAULT_CONFIG.HCODE_DASHBOARD_URL}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">เปิด hcode.moph.go.th/dashboard ↗</a>
+            </div>
+          </div>
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:1rem;">
+            <div class="charts-grid" style="margin-bottom:0;">
+              <div class="col-6" style="display:flex;flex-direction:column;gap:0.75rem;padding:0.9rem;background:#F5FAF8;border:1px solid #D3E6DF;border-radius:var(--radius-md);">
+                <strong style="font-size:0.92rem;">ช่องทาง A: ซิงค์ทะเบียน HCODE จ.เพชรบูรณ์ อัตโนมัติ (174 แห่ง)</strong>
+                <p style="font-size:0.81rem;color:var(--ink-secondary);margin:0;">
+                  ดึงรหัส HCODE 5 หลักครบ 11 รพ.รัฐ + 155 รพ.สต. + 8 สสช. ผูกตำบล/อำเภออัตโนมัติ (คงข้อมูลจำนวนเตียงและระดับบริการเดิมของโรงพยาบาลไว้ไม่ทับหาย)
+                </p>
+                <div class="toolbar-actions">
+                  <button type="button" id="btn-hcode-sync-pbhsi" class="btn btn-sm btn-primary">ซิงค์หน่วยบริการ 174 แห่งลง Google Sheets</button>
+                </div>
+
+                <hr style="border:0;border-top:1px solid #D3E6DF;margin:0.25rem 0;">
+
+                <strong style="font-size:0.92rem;">ช่องทาง B: เชื่อม HCODE API URL โดยตรง (รหัส 5 หลัก / 9 หลัก)</strong>
+                <div class="form-grid">
+                  <div class="field full">
+                    <label for="hcode-api-url">URL ปลายทาง JSON API จาก hcode.moph.go.th</label>
+                    <input id="hcode-api-url" type="url" class="field-input" placeholder="https://hcode.moph.go.th/api/... (กรองเฉพาะ จ.เพชรบูรณ์ รหัส 67 อัตโนมัติ)">
+                  </div>
+                  <div class="field full">
+                    <label for="hcode-api-token">API Key / Bearer Token (ถ้ามี)</label>
+                    <input id="hcode-api-token" type="password" class="field-input" placeholder="เว้นว่างได้หากเป็นปลายทางสาธารณะ">
+                  </div>
+                </div>
+                <div class="toolbar-actions">
+                  <button type="button" id="btn-hcode-test-url" class="btn btn-sm">ทดสอบดึงจาก URL</button>
+                  <button type="button" id="btn-hcode-sync-url" class="btn btn-sm btn-primary">ซิงค์จาก HCODE API URL</button>
+                </div>
+                <div id="hcode-sync-result" style="font-size:0.83rem;"></div>
+              </div>
+
+              <div class="col-6" style="display:flex;flex-direction:column;gap:0.75rem;padding:0.9rem;background:#FAFBF9;border:1px solid var(--border-hairline);border-radius:var(--radius-md);">
+                <strong style="font-size:0.92rem;">ช่องทาง C: คัดลอกตาราง / วาง JSON จากหน้า <code>hcode.moph.go.th/dashboard/</code> (ไม่ต้องทำไฟล์ CSV)</strong>
+                <p style="font-size:0.81rem;color:var(--ink-secondary);margin:0;">
+                  เปิดหน้า <code>hcode.moph.go.th/dashboard/</code> เลือก จ.เพชรบูรณ์ แล้วคัดลอกแถวตาราง (<code>Ctrl+C</code>) หรือวาง JSON มาแปะด้านล่างได้เลย — ระบบตรวจจับรหัส 5 หลัก/9 หลัก, ชื่อหน่วยบริการ, ประเภท, สังกัด, เตียง, อำเภอ/ตำบลให้อัตโนมัติ
+                </p>
+                <textarea id="hcode-smart-paste" class="field-input" rows="7" style="font-family:var(--font-mono);font-size:0.79rem;line-height:1.45;" placeholder="วางตารางที่คัดลอกจาก hcode.moph.go.th/dashboard/ (คั่นด้วย Tab) หรือวาง JSON Array [{&quot;hcode&quot;:&quot;...&quot;,&quot;name&quot;:&quot;...&quot;}] ที่นี่..."></textarea>
+                <div class="toolbar-actions">
+                  <button type="button" id="btn-hcode-preview-paste" class="btn btn-sm">ตรวจสอบข้อมูลที่วาง</button>
+                  <button type="button" id="btn-hcode-import-paste" class="btn btn-sm btn-primary">นำเข้าลงทะเบียนหน่วยบริการ</button>
+                </div>
+                <div id="hcode-paste-result" style="font-size:0.83rem;"></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel col-12">
+          <div class="panel-head">
+            <div>
               <h3 class="panel-title">นำเข้าไฟล์ CSV แบบกลุ่ม (กบรส. #3 / มท. #6 / กลุ่มงานยุทธศาสตร์ #4)</h3>
-              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล (กรณี DOPA API ปิดกั้น IP) หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
+              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
@@ -539,7 +597,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
 
     const dopaResBox = target.querySelector('#dopa-sync-result');
     const runDopa = async (dryRun) => {
-      const yearBe = Number(target.querySelector('#sync-dopa-year').value) || 2568;
+      const yearBe = Number(target.querySelector('#sync-dopa-year').value) || 2569;
       const month = Number(target.querySelector('#sync-dopa-month').value) || 12;
       const includeSubdistricts = target.querySelector('#sync-dopa-subdist').checked;
       const btnTest = target.querySelector('#btn-test-dopa');
@@ -547,16 +605,16 @@ export function createAdminController({ container, dialog, getState, reloadData,
       btnTest.disabled = true;
       btnSync.disabled = true;
       dopaResBox.textContent = dryRun
-        ? `กำลังทดสอบเชื่อม DOPA API (รอบ ${yearBe}/${String(month).padStart(2, '0')})...`
-        : `กำลังซิงค์ประชากร DOPA${includeSubdistricts ? ' (จังหวัด + 11 อำเภอ + 117 ตำบล)' : ' (จังหวัด + 11 อำเภอ)'}...`;
+        ? `กำลังทดสอบเชื่อม DOPA ผ่าน PB-HSI (ปี ${yearBe})...`
+        : `กำลังซิงค์ประชากร DOPA ปี ${yearBe} ลง Google Sheets...`;
       try {
         const res = await triggerDopaSync({ yearBe, month, includeSubdistricts, dryRun });
         const s = res.summary || {};
         if (dryRun) {
-          dopaResBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ เชื่อมต่อ DOPA API สำเร็จ! รอบ ${esc(s.yymm)} พบข้อมูล ${fmtInt(s.districtsMatched)} อำเภอ · ประชากรรวมทั้งจังหวัด ${fmtInt(s.provinceTotal)} คน (ชาย ${fmtInt(s.provinceMale)} / หญิง ${fmtInt(s.provinceFemale)})</span>`;
-          showToast('เชื่อมต่อ DOPA API สำเร็จ พร้อมกดสั่งซิงค์ลงฐานข้อมูล');
+          dopaResBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ เชื่อมต่อสำเร็จ! ปี ${esc(s.year_be)} พบข้อมูล ${fmtInt(s.districtsMatched)} อำเภอ · ประชากรรวมทั้งจังหวัด ${fmtInt(s.provinceTotal)} คน (ชาย ${fmtInt(s.provinceMale)} / หญิง ${fmtInt(s.provinceFemale)})</span>`;
+          showToast('เชื่อมต่อ DOPA (PB-HSI) สำเร็จ พร้อมกดสั่งซิงค์ลงฐานข้อมูล');
         } else {
-          const msg = `ซิงค์ DOPA สำเร็จ: ${fmtInt(s.districtsMatched)} อำเภอ${s.subdistrictsUpdated ? ` + ${fmtInt(s.subdistrictsUpdated)} ตำบล` : ''} (รวม ${fmtInt(s.provinceTotal)} คน)`;
+          const msg = `ซิงค์ DOPA สำเร็จ: ${fmtInt(s.districtsMatched)} อำเภอ (รวม ${fmtInt(s.provinceTotal)} คน)`;
           dopaResBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
           showToast(msg);
           await reloadData();
@@ -574,6 +632,160 @@ export function createAdminController({ container, dialog, getState, reloadData,
 
     target.querySelector('#btn-test-dopa').addEventListener('click', () => runDopa(true));
     target.querySelector('#btn-sync-dopa').addEventListener('click', () => runDopa(false));
+
+    /* ---- HCODE MOPH Facility Importer Handlers (Auto 174 / Direct API URL / Smart Paste-JSON) ---- */
+    const hcodeResBox = target.querySelector('#hcode-sync-result');
+    const runHcodeApi = async (mode, dryRun) => {
+      const apiUrl = target.querySelector('#hcode-api-url').value.trim();
+      const apiToken = target.querySelector('#hcode-api-token').value.trim();
+      const btns = ['#btn-hcode-sync-pbhsi', '#btn-hcode-test-url', '#btn-hcode-sync-url'].map((s) => target.querySelector(s));
+      btns.forEach((b) => { if (b) b.disabled = true; });
+      hcodeResBox.textContent = mode === 'url'
+        ? (dryRun ? 'กำลังทดสอบดึงข้อมูลจาก HCODE API URL...' : 'กำลังซิงค์หน่วยบริการจาก HCODE API URL...')
+        : 'กำลังซิงค์ทะเบียนหน่วยบริการ 174 แห่ง (HCODE จ.เพชรบูรณ์)...';
+      try {
+        const res = await triggerHcodeSync({ mode, apiUrl, apiToken, dryRun });
+        const s = res.summary || {};
+        if (dryRun) {
+          hcodeResBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ พบหน่วยบริการ จ.เพชรบูรณ์ ${fmtInt(s.matchedCount)} แห่ง พร้อมกดซิงค์ลงฐานข้อมูล</span>`;
+          showToast(`ทดสอบ HCODE API สำเร็จ (${s.matchedCount} แห่ง)`);
+        } else {
+          const msg = `ซิงค์ทะเบียน HCODE สำเร็จ ${fmtInt(s.matchedCount)} แห่ง (เพิ่มใหม่ ${fmtInt(s.inserted)} / อัปเดต ${fmtInt(s.updated)})`;
+          hcodeResBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
+          showToast(msg);
+          await reloadData();
+          render();
+          return;
+        }
+      } catch (err) {
+        hcodeResBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+        handleAuthError(err);
+      } finally {
+        btns.forEach((b) => { if (b) b.disabled = false; });
+      }
+    };
+
+    target.querySelector('#btn-hcode-sync-pbhsi').addEventListener('click', () => runHcodeApi('pbhsi', false));
+    target.querySelector('#btn-hcode-test-url').addEventListener('click', () => runHcodeApi('url', true));
+    target.querySelector('#btn-hcode-sync-url').addEventListener('click', () => runHcodeApi('url', false));
+
+    const parseHcodeSmartInput = (rawText) => {
+      const txt = String(rawText || '').trim();
+      if (!txt) throw new Error('กรุณาวางตารางที่คัดลอกจาก hcode.moph.go.th/dashboard/ หรือวาง JSON ก่อน');
+
+      let rawObjs = [];
+      if (txt.startsWith('[') || txt.startsWith('{')) {
+        const parsed = JSON.parse(txt);
+        rawObjs = Array.isArray(parsed) ? parsed : (parsed.data || parsed.rows || parsed.items || parsed.result || [parsed]);
+      } else {
+        const lines = txt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const delim = lines[0].includes('\t') ? '\t' : ',';
+        const splitLine = (line) => delim === '\t' ? line.split('\t').map((c) => c.trim()) : parseCsvText(line).headers;
+        const firstCols = splitLine(lines[0]);
+        const looksLikeHeader = firstCols.some((c) => /รหัส|hcode|hospcode|ชื่อ|name|ประเภท|อำเภอ|district/i.test(c));
+        const headers = looksLikeHeader ? firstCols : ['hcode', 'name_th', 'facility_type', 'jurisdiction', 'district_th', 'subdistrict_th', 'beds_framework', 'status'];
+        const dataLines = looksLikeHeader ? lines.slice(1) : lines;
+        rawObjs = dataLines.map((l) => {
+          const vals = splitLine(l);
+          const obj = {};
+          headers.forEach((h, i) => { obj[h] = vals[i] ?? ''; });
+          return obj;
+        });
+      }
+
+      const pick = (obj, patterns) => {
+        for (const [k, v] of Object.entries(obj)) {
+          if (v === undefined || v === null || String(v).trim() === '') continue;
+          if (patterns.some((re) => re.test(k))) return String(v).trim();
+        }
+        return '';
+      };
+
+      const findDistrict = (rawDist, rawCode) => {
+        const c4 = String(rawCode || '').trim().slice(0, 4);
+        const byCode = DISTRICTS_PHETCHABUN.find((d) => d.code === c4);
+        if (byCode) return byCode;
+        const clean = String(rawDist || '').replace(/^อำเภอ|^อ\./, '').trim();
+        if (!clean) return null;
+        return DISTRICTS_PHETCHABUN.find((d) => d.th.includes(clean) || clean.includes(d.th.replace('อำเภอ', '')));
+      };
+
+      const mapped = [];
+      rawObjs.forEach((obj) => {
+        const prov = pick(obj, [/^province/i, /^prov/i, /^chw/i, /จังหวัด/]);
+        if (prov && prov !== '67' && !prov.includes('เพชรบูรณ์')) return;
+
+        const hc5 = pick(obj, [/^hcode$/i, /^hospcode/i, /^code5/i, /^hcode5/i, /รหัส.*5/, /^unit_id$/i, /^รหัสหน่วย/]);
+        const hc9 = pick(obj, [/^hcode9/i, /^code9/i, /รหัส.*9/, /รหัสใหม่/]);
+        const code = hc5 || hc9;
+        const name = pick(obj, [/^name_th$/i, /^hname/i, /^hospname/i, /^unit_name/i, /^name$/i, /ชื่อหน่วย|ชื่อสถาน/]);
+        if (!code || !name) return;
+
+        const distRaw = pick(obj, [/^district_th$/i, /^amphur$/i, /^district$/i, /อำเภอ/]);
+        const distCodeRaw = pick(obj, [/^district_code$/i, /^distcode/i, /^subdistrict_id/i, /^subdistrict_code/i, /รหัสอำเภอ|รหัสตำบล/]);
+        const distObj = findDistrict(distRaw, distCodeRaw);
+        const subTh = pick(obj, [/^subdistrict_th$/i, /^tambon$/i, /^subdistrict$/i, /ตำบล/]).replace(/^ตำบล|^ต\./, '').trim();
+        const ftype = pick(obj, [/^facility_type$/i, /^unit_type$/i, /^hostype/i, /ประเภท|ลักษณะ/]) || (name.includes('ส่งเสริมสุขภาพตำบล') ? 'รพ.สต.' : 'หน่วยบริการสุขภาพ');
+        const level = pick(obj, [/^service_level$/i, /^level$/i, /ระดับ/]) || (ftype === 'รพ.สต.' ? 'ปฐมภูมิ' : '');
+        const juris = pick(obj, [/^jurisdiction$/i, /^affiliation/i, /^ministry/i, /สังกัด|กระทรวง/]) || 'กระทรวงสาธารณสุข';
+        const bedsRaw = pick(obj, [/^beds_framework$/i, /^beds$/i, /เตียง/]).replace(/,/g, '');
+        const status = pick(obj, [/^status$/i, /สถานะ/]) || 'เปิดบริการ';
+
+        mapped.push({
+          id: `fac-${code}`,
+          hcode: code,
+          name_th: name,
+          facility_type: ftype,
+          service_level: level,
+          jurisdiction: juris,
+          district_code: distObj?.code || (distCodeRaw.startsWith('67') ? distCodeRaw.slice(0, 4) : ''),
+          district_th: distObj?.th || distRaw,
+          subdistrict_th: subTh,
+          beds_framework: bedsRaw && !Number.isNaN(Number(bedsRaw)) ? Number(bedsRaw) : '',
+          beds_actual: '',
+          status,
+          source_id: 'src-03',
+          updated_year: 2569,
+          notes: hc9 && hc5 ? `นำเข้าจาก hcode.moph.go.th (รหัส 9 หลัก: ${hc9})` : 'นำเข้าจาก hcode.moph.go.th/dashboard/',
+        });
+      });
+
+      if (!mapped.length) throw new Error('ไม่พบข้อมูลหน่วยบริการ จ.เพชรบูรณ์ ที่มีทั้งรหัส HCODE และชื่อหน่วยบริการ กรุณาตรวจสอบหัวคอลัมน์');
+      return mapped;
+    };
+
+    const hcodePasteBox = target.querySelector('#hcode-paste-result');
+    target.querySelector('#btn-hcode-preview-paste').addEventListener('click', () => {
+      try {
+        const records = parseHcodeSmartInput(target.querySelector('#hcode-smart-paste').value);
+        const sampleNames = records.slice(0, 3).map((r) => `${r.hcode} ${r.name_th}`).join(', ');
+        hcodePasteBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ตรวจพบ ${fmtInt(records.length)} หน่วยบริการ จ.เพชรบูรณ์ (ตัวอย่าง: ${esc(sampleNames)}${records.length > 3 ? ' ...' : ''})</span>`;
+      } catch (err) {
+        hcodePasteBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+      }
+    });
+
+    target.querySelector('#btn-hcode-import-paste').addEventListener('click', async () => {
+      const btn = target.querySelector('#btn-hcode-import-paste');
+      btn.disabled = true;
+      try {
+        const records = parseHcodeSmartInput(target.querySelector('#hcode-smart-paste').value);
+        const res = await bulkImportRecords('healthFacilities', records, {
+          sourceId: 'src-03',
+          sourceName: 'HCODE สธ. (Paste/JSON Import)',
+          yearBe: 2569,
+        });
+        const msg = `นำเข้าจาก HCODE สำเร็จ: เพิ่มใหม่ ${res.inserted} / อัปเดต ${res.updated} หน่วยบริการ`;
+        hcodePasteBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
+        showToast(msg);
+        await reloadData();
+        render();
+      } catch (err) {
+        hcodePasteBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+        handleAuthError(err);
+        btn.disabled = false;
+      }
+    });
 
     target.querySelector('#btn-download-tpl').addEventListener('click', () => {
       const key = target.querySelector('#bulk-target-table').value;

@@ -559,11 +559,11 @@ export async function triggerMophOpenDataSync(year = 2569, kpiId = '') {
   });
 }
 
-export async function triggerDopaSync({ yearBe = 2568, month = 12, includeSubdistricts = false, dryRun = false } = {}) {
+export async function triggerDopaSync({ yearBe = 2569, month = 12, includeSubdistricts = false, dryRun = false } = {}) {
   const session = requireActiveSession();
   if (!canEditDataRole(session.user?.role)) throw new Error('คุณไม่มีสิทธิ์สั่งซิงค์ข้อมูล DOPA');
   if (!isLiveMode()) {
-    throw new Error('การดึงข้อมูลสดจาก DOPA (stat.bora.dopa.go.th) ต้องเชื่อมต่อ Google Apps Script Web App URL ก่อน');
+    throw new Error('การดึงข้อมูลสดจาก DOPA (PB-HSI) ต้องเชื่อมต่อ Google Apps Script Web App URL ก่อน');
   }
   return postAppsScript({
     action: 'syncDopaPopulation',
@@ -571,6 +571,22 @@ export async function triggerDopaSync({ yearBe = 2568, month = 12, includeSubdis
     yearBe,
     month,
     includeSubdistricts,
+    dryRun,
+  });
+}
+
+export async function triggerHcodeSync({ mode = 'pbhsi', apiUrl = '', apiToken = '', dryRun = false } = {}) {
+  const session = requireActiveSession();
+  if (!canEditDataRole(session.user?.role)) throw new Error('คุณไม่มีสิทธิ์ซิงค์ทะเบียนหน่วยบริการ HCODE');
+  if (!isLiveMode()) {
+    throw new Error('การซิงค์ทะเบียนหน่วยบริการผ่าน API ต้องเชื่อมต่อ Google Apps Script Web App URL ก่อน');
+  }
+  return postAppsScript({
+    action: 'syncHcodeFacilities',
+    token: session.token,
+    mode,
+    apiUrl,
+    apiToken,
     dryRun,
   });
 }

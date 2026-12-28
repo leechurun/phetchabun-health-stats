@@ -1413,6 +1413,7 @@ dialog::backdrop {
 }
 
 .demo-badge.hero { background: rgba(45, 212, 191, 0.18); color: #7EEAD9; }
+.demo-badge.blue { background: #E3F1FA; color: #0B5587; }
 .demo-badge.pink { background: #FCE8EE; color: #AD2E56; }
 .demo-badge.amber { background: #FEF3D9; color: #9A5B06; }
 .demo-badge.teal { background: #E3F6F1; color: #0B5D4B; }
@@ -1458,10 +1459,56 @@ dialog::backdrop {
 }
 
 .demo-pill.hero { background: rgba(255, 255, 255, 0.12); color: #7EEAD9; border: 1px solid rgba(126, 234, 217, 0.28); }
+.demo-pill.blue { background: #EEF7FD; color: #0B5587; border: 1px solid #C2DFF4; }
 .demo-pill.pink { background: #FFF2F6; color: #B8335E; border: 1px solid #F6C5D5; }
 .demo-pill.amber { background: #FFF9EB; color: #A66308; border: 1px solid #F7DF9F; }
 .demo-pill.teal { background: #ECF9F5; color: #0B5D4B; border: 1px solid #BDE6D8; }
 .demo-pill.purple { background: #F6F1FD; color: #5B2C83; border: 1px solid #DEC9F7; }
+
+.fac-card-btn {
+  appearance: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  width: 100%;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.fac-card-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--brand-mid);
+}
+
+.fac-card-btn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.fac-card-btn.hero-fac {
+  background: linear-gradient(145deg, #0B4D42 0%, #0E6BA8 100%);
+  border-color: #0D5C6E;
+  color: #ffffff;
+}
+
+.fac-card-btn.hero-fac .demo-card-label {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.fac-card-btn.hero-fac .demo-card-val {
+  color: #ffffff;
+}
+
+.fac-card-btn.hero-fac .demo-badge.hero {
+  background: rgba(255, 255, 255, 0.18);
+  color: #E0F7FA;
+}
+
+.fac-card-btn.hero-fac .demo-pill.hero {
+  background: rgba(255, 255, 255, 0.14);
+  color: #E0F7FA;
+  border-color: rgba(255, 255, 255, 0.28);
+}
 
 .strat-filter-bar {
   background: var(--bg-surface);

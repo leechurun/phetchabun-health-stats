@@ -6,6 +6,7 @@
  * - Source #2: สป.สธ. (T-5.5 Facilities & T-5.6 Personnel by District)
  */
 import { fmtInt, num } from './calculations.js';
+import { DEFAULT_CONFIG } from './config.js';
 
 function esc(v) {
   return String(v ?? '')
@@ -128,15 +129,30 @@ export function createAreaExplorer({ container, getState, showToast }) {
           : 'รอนำเข้า CSV จาก มท.')
       : 'ทะเบียนราษฎร์ ม.ค. 2568 (ช 490,543 / ญ 506,429)';
 
-    const facilityTypes = [...new Set(facilities.map((f) => f.facility_type).filter(Boolean))];
+    const canonicalTypes = [
+      'โรงพยาบาลทั่วไป',
+      'โรงพยาบาลชุมชน',
+      'รพ.สต.',
+      'ศูนย์บริการสาธารณสุข',
+      'โรงพยาบาลกระทรวงอื่น',
+      'โรงพยาบาลเอกชน',
+    ];
+    const facilityTypes = [
+      ...new Set([
+        ...canonicalTypes,
+        ...facilities.map((f) => f.facility_type).filter(Boolean),
+        ...(local.facilityType && local.facilityType !== 'all' ? [local.facilityType] : []),
+      ]),
+    ];
 
     container.innerHTML = `
       <div class="page-intro">
         <div>
           <h2 style="font-size:1.45rem;">เจาะลึกพื้นที่และทะเบียนหน่วยบริการสุขภาพ (จังหวัด → อำเภอ → ตำบล → หน่วยบริการ)</h2>
-          <p class="lead">บูรณาการข้อมูลฐานพื้นที่ 11 อำเภอ 117 ตำบล จากสำนักทะเบียนราษฎร์ มท. (#6) ร่วมกับข้อมูลเตียง/โรงพยาบาล กบรส. (#3) และทรัพยากรสาธารณสุข สป.สธ. (#2)</p>
+          <p class="lead">บูรณาการข้อมูลฐานพื้นที่ 11 อำเภอ 117 ตำบล จากสำนักทะเบียนราษฎร์ มท. (#6) ร่วมกับทะเบียนหน่วยบริการ HCODE สธ. / กบรส. (#3) และทรัพยากรสาธารณสุข สป.สธ. (#2)</p>
         </div>
         <div class="toolbar-actions">
+          <a href="${esc(DEFAULT_CONFIG.HCODE_DASHBOARD_URL)}" target="_blank" rel="noopener" class="btn btn-sm">เปิด hcode.moph.go.th/dashboard ↗</a>
           <button type="button" id="btn-area-export" class="btn btn-sm">ส่งออก CSV รายการที่กรอง</button>
         </div>
       </div>
@@ -182,7 +198,7 @@ export function createAreaExplorer({ container, getState, showToast }) {
 
             <div class="field">
               <label for="area-search">4. ค้นหา HCODE / ชื่อหน่วยบริการ / ตำบล</label>
-              <input id="area-search" type="search" class="field-input" value="${esc(local.search)}" placeholder="เช่น 10738, หล่มสัก, สะเดียง...">
+              <input id="area-search" type="search" class="field-input" value="${esc(local.search)}" placeholder="เช่น 10727, หล่มสัก, สะเดียง...">
             </div>
           </div>
         </div>
@@ -383,5 +399,13 @@ export function createAreaExplorer({ container, getState, showToast }) {
     `;
   }
 
-  return { render };
+  function setFilter({ districtCode = 'all', facilityType = 'all', activeTab = 'facilities' } = {}) {
+    local.districtCode = districtCode && districtCode !== 'ALL' ? String(districtCode) : 'all';
+    local.subdistrictTh = 'all';
+    local.facilityType = facilityType || 'all';
+    local.search = '';
+    local.activeTab = activeTab;
+  }
+
+  return { render, setFilter };
 }

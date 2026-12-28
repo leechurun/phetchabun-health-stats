@@ -97,6 +97,10 @@ const strategicDashboard = createStrategicDashboard({
   container: els.overviewRoot,
   getState: () => state,
   onJumpToView: (v) => setView(v),
+  onJumpToArea: (filter) => {
+    areaExplorer.setFilter(filter || {});
+    setView('area');
+  },
   onExportJson: () => {
     if (!state.db) return;
     exportAllJson(state.db);
