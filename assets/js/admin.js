@@ -6,7 +6,8 @@
  */
 import { DEFAULT_CONFIG, DISTRICTS_PHETCHABUN } from './config.js';
 import {
-  getApiUrl,
+  getCustomApiUrl,
+  hasBuiltinApiEndpoint,
   setApiUrl,
   isLiveMode,
   getSession,
@@ -1446,7 +1447,8 @@ export function createAdminController({ container, dialog, getState, reloadData,
 
   /* ==================== SUBVIEW 6: APPS SCRIPT SETUP & CHANGE PASSWORD ==================== */
   function renderSetupView(target, session) {
-    const currentUrl = getApiUrl();
+    const customUrl = getCustomApiUrl();
+    const hasBuiltin = hasBuiltinApiEndpoint();
     const live = isLiveMode();
     const isAdmin = isAdminRole(session.user?.role);
 
@@ -1460,15 +1462,25 @@ export function createAdminController({ container, dialog, getState, reloadData,
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:1rem;">
+            ${
+              hasBuiltin && !customUrl
+                ? `<div class="notice-bar ok" style="margin-bottom:0;">
+                    <div class="notice-content">
+                      <strong>เชื่อมต่อผ่านปลายทางส่วนกลาง (เข้ารหัสแล้ว · อัตโนมัติทุกอุปกรณ์)</strong>
+                      <span>ทุกเครื่องและทุกเบราว์เซอร์เชื่อมต่อกับฐานข้อมูล Google Sheets โดยอัตโนมัติโดยไม่เปิดเผย URL ดิบในหน้าเว็บและไฟล์ GitHub</span>
+                    </div>
+                  </div>`
+                : ''
+            }
             <div class="field">
-              <label for="gas-url-input">Google Apps Script Web App URL</label>
-              <input id="gas-url-input" type="url" class="field-input" value="${esc(currentUrl)}" placeholder="https://script.google.com/macros/s/AKfycb.../exec">
-              <small>เมื่อบันทึกหรือเปลี่ยน URL ระบบจะให้เข้าสู่ระบบใหม่เพื่อรับเซสชันที่ตรงกับ Google Sheets (หากต้องการให้ทุกเครื่องเชื่อมอัตโนมัติ ให้วาง URL ใน <code>assets/js/config.js</code> ด้วย)</small>
+              <label for="gas-url-input">${hasBuiltin ? 'กำหนด Apps Script URL เฉพาะเครื่องนี้ (เว้นว่างไว้เพื่อใช้ปลายทางส่วนกลางที่เข้ารหัส)' : 'Google Apps Script Web App URL'}</label>
+              <input id="gas-url-input" type="url" class="field-input" value="${esc(customUrl)}" placeholder="${hasBuiltin ? 'ใช้ปลายทางส่วนกลางที่เข้ารหัสไว้แล้ว (กรอกเฉพาะกรณีต้องการเปลี่ยนชั่วคราว)' : 'https://script.google.com/macros/s/AKfycb.../exec'}">
+              <small>เมื่อเปลี่ยนปลายทาง ระบบจะให้เข้าสู่ระบบใหม่เพื่อรับเซสชันที่ตรงกับ Google Sheets</small>
             </div>
             <div class="toolbar-actions">
               <button type="button" id="btn-test-gas" class="btn">ทดสอบการเชื่อมต่อ (Ping)</button>
               <button type="button" id="btn-save-gas" class="btn btn-primary">บันทึกและซิงค์ข้อมูล</button>
-              ${currentUrl ? '<button type="button" id="btn-clear-gas" class="btn btn-danger">กลับสู่โหมดสาธิต (Local)</button>' : ''}
+              ${customUrl ? `<button type="button" id="btn-clear-gas" class="btn btn-danger">${hasBuiltin ? 'กลับไปใช้ปลายทางส่วนกลาง (เข้ารหัส)' : 'กลับสู่โหมดสาธิต (Local)'}</button>` : ''}
             </div>
             <div id="gas-test-result" style="font-size:0.85rem;"></div>
 

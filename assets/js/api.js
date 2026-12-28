@@ -32,9 +32,32 @@ export async function sha256Hex(text) {
     .join('');
 }
 
+function decodeBuiltinEndpoint() {
+  const b64 = String(DEFAULT_CONFIG.APPS_SCRIPT_ENDPOINT_ENC || '').trim();
+  if (!b64) return String(DEFAULT_CONFIG.APPS_SCRIPT_URL || '').trim();
+  try {
+    const key = `phic${DEFAULT_CONFIG.PROVINCE_CODE}-phetchabun-r${DEFAULT_CONFIG.HEALTH_REGION}#2569`;
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i) ^ key.charCodeAt(i % key.length) ^ ((i * 31 + 17) & 0xff);
+    }
+    return new TextDecoder().decode(bytes).trim();
+  } catch {
+    return String(DEFAULT_CONFIG.APPS_SCRIPT_URL || '').trim();
+  }
+}
+
+export function hasBuiltinApiEndpoint() {
+  return Boolean(DEFAULT_CONFIG.APPS_SCRIPT_ENDPOINT_ENC || DEFAULT_CONFIG.APPS_SCRIPT_URL);
+}
+
+export function getCustomApiUrl() {
+  return (localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL) || '').trim();
+}
+
 export function getApiUrl() {
-  const saved = (localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL) || '').trim();
-  return saved || String(DEFAULT_CONFIG.APPS_SCRIPT_URL || '').trim();
+  return getCustomApiUrl() || decodeBuiltinEndpoint();
 }
 
 export function setApiUrl(url) {
@@ -43,13 +66,13 @@ export function setApiUrl(url) {
   if (cleaned) localStorage.setItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL, cleaned);
   else localStorage.removeItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL);
 
-  // If connection target changed (e.g. Local -> Live or URL updated), clear old session
-  // so stale local tokens are never sent to Google Sheets.
-  const changed = prev !== cleaned;
+  const next = getApiUrl();
+  // If active endpoint changed, clear old session so stale tokens are never reused.
+  const changed = prev !== next;
   if (changed) {
     saveSession(null);
   }
-  return { changed, mode: cleaned ? 'live' : 'local' };
+  return { changed, mode: next ? 'live' : 'local' };
 }
 
 export function isLiveMode() {
@@ -184,7 +207,7 @@ function requireActiveSession() {
 }
 
 export async function testAppsScriptConnection(url) {
-  const target = String(url || '').trim();
+  const target = String(url || '').trim() || getApiUrl();
   if (!target) throw new Error('กรุณากรอก Google Apps Script Web App URL');
   const sep = target.includes('?') ? '&' : '?';
   const res = await fetch(`${target}${sep}action=ping`, { redirect: 'follow' });

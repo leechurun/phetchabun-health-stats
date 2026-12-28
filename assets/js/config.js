@@ -3,8 +3,9 @@
  * ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์ (รหัสจังหวัด 67 · เขตสุขภาพที่ 2 · เวลาประเทศไทย Asia/Bangkok)
  */
 export const DEFAULT_CONFIG = {
-  // ใส่ Google Apps Script Web App URL ที่นี่เพื่อให้ทุกเครื่องเชื่อมต่อ Google Sheets อัตโนมัติ
+  // ปลายทาง Apps Script ส่วนกลาง (เข้ารหัสไว้เพื่อไม่ให้เห็น URL จริงในไฟล์ GitHub)
   APPS_SCRIPT_URL: '',
+  APPS_SCRIPT_ENDPOINT_ENC: 'CSxSfcihybUSLkFsnbGP8ABiKgA7gO2DrUcyXnXQ64yuC2V7RYKzy/4RPwQ66sCO5UwhNUJu6ufZxSs1ZULJuNvBVTt1F5rCtusOAUBnt9iZiM45N1xIkOnL6BVfXCjy55W+UDJde4POnP0/DA5ymazC',
 
   PROVINCE_CODE: '67',
   HEALTH_REGION: '2',
