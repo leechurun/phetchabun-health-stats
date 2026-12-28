@@ -8,6 +8,11 @@ import { DEFAULT_CONFIG, DISTRICT_GEO_STATS, DISTRICTS_PHETCHABUN } from './conf
 import { fmtInt, fmtDec, num } from './calculations.js';
 import { upsertRecord, bulkImportRecords, getSession, isLiveMode } from './api.js';
 import { getThaiIsoTimestamp } from './time.js';
+import {
+  getRegionWeightProfile,
+  computeBodAdjustedCauses,
+  buildRegion2Comparison,
+} from './bod-engine.js';
 
 export const AGE_BANDS_22 = [
   { idx: 0, key: 'lt1', label: '<1 ปี', short: '<1', minAge: 0, maxAge: 0, width: 1, aFrac: 0.1 },
@@ -766,8 +771,10 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
   let customMaxAge = 49;
   let customSexMode = 'female';
 
-  let leSexMode = 'total'; // 'total' | 'male' | 'female'
-  let customDeathsByKey = {}; // `${year}|${district}|${sub}|${fac}|${sex}` -> [22 ints]
+  let provReportSex = 'total'; // 'total' | 'male' | 'female'
+  let provReportMode = 'bod'; // 'bod' | 'raw'
+  let provReportScope = 'chapters'; // 'chapters' | 'all'
+  let provReportSearch = '';
 
   let popDetail = null;
   let popDetailPromise = null;
@@ -1101,50 +1108,6 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
     };
   }
 
-  function getDeathReferenceForYear(yr, scopedTotal, scopedMale, scopedFemale) {
-    const db = getDb();
-    const t72 = (db.t7_2 || []).slice().sort((a, b) => Number(b.year_be) - Number(a.year_be));
-    const t15 = (db.t1_5 || []).slice().sort((a, b) => Number(b.year_be) - Number(a.year_be));
-    const row72 = t72.find((r) => Number(r.year_be) === Number(yr)) || t72[0];
-    const row15 = t15.find((r) => Number(r.year_be) === Number(yr)) || t15[0];
-    const provDistMap = getDistrictRowsForYear(row72 ? Number(row72.year_be) : yr, 'dopa');
-    const provPop = [...provDistMap.values()].reduce((a, x) => a + x.total_pop, 0) || 956839;
-    const scale = scopedTotal / provPop;
-    const isFallbackYear = row72 && Number(row72.year_be) !== Number(yr);
-
-    const dTotal = Math.round((Number(row72?.deaths_total) || 8504) * scale);
-    const dMale = Math.round((Number(row72?.deaths_male) || 4892) * scale);
-    const dFemale = Math.max(0, dTotal - dMale);
-    const infantTotal = row15?.infant_deaths !== undefined ? Math.round(Number(row15.infant_deaths) * scale) : null;
-    return {
-      refYear: row72 ? Number(row72.year_be) : yr,
-      isFallbackYear,
-      totalDeaths: dTotal,
-      maleDeaths: dMale,
-      femaleDeaths: dFemale,
-      infantDeaths: infantTotal,
-    };
-  }
-
-  function getLeStateKey(sex = leSexMode) {
-    return `${selectedYear}|${basis}|${selectedDistrict}|${selectedSubdistrict}|${selectedFacility}|${sex}`;
-  }
-
-  function getDeaths22ForMode(scoped, sex) {
-    const key = getLeStateKey(sex);
-    if (Array.isArray(customDeathsByKey[key]) && customDeathsByKey[key].length === 22) {
-      return customDeathsByKey[key];
-    }
-    const ref = getDeathReferenceForYear(selectedYear, scoped.total, scoped.male, scoped.female);
-    const popArr = sex === 'male'
-      ? scoped.bands.m
-      : sex === 'female'
-        ? scoped.bands.f
-        : scoped.bands.m.map((m, i) => m + scoped.bands.f[i]);
-    const targetD = sex === 'male' ? ref.maleDeaths : sex === 'female' ? ref.femaleDeaths : ref.totalDeaths;
-    const infantD = sex === 'total' ? ref.infantDeaths : (ref.infantDeaths !== null ? Math.round(ref.infantDeaths * (sex === 'male' ? 0.56 : 0.44)) : null);
-    return buildEstimatedDeaths22(popArr, targetD, infantD, sex);
-  }
 
   function buildDetailRows(scoped, years) {
     const yrStr = String(selectedYear);
@@ -1573,41 +1536,6 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
     dialog.showModal();
   }
 
-  function openPasteDeathsModal(scoped) {
-    if (!dialog) return;
-    dialog.innerHTML = `
-      <div class="modal-header">
-        <h3 id="modal-title" style="font-size:1.05rem;">วางจำนวนผู้เสียชีวิต 22 กลุ่มอายุ (D_x)</h3>
-        <button type="button" class="btn btn-sm" id="pd-close">ปิด</button>
-      </div>
-      <div class="modal-body" style="display:flex;flex-direction:column;gap:0.75rem;">
-        <p style="font-size:0.83rem;color:var(--ink-secondary);margin:0;">
-          วางตัวเลข 22 บรรทัด (หรือคั่นด้วยช่องว่าง/จุลภาค) เรียงตามลำดับ <code>&lt;1, 01-04, 05-09, ..., 95-99, 100+</code> สำหรับโหมด <strong>${leSexMode === 'male' ? 'ชาย' : leSexMode === 'female' ? 'หญิง' : 'รวมทั้งสองเพศ'}</strong>
-        </p>
-        <textarea id="pd-text" class="field-input" rows="8" style="font-family:var(--font-mono);font-size:0.84rem;" placeholder="45&#10;12&#10;8&#10;..."></textarea>
-        <div class="toolbar-actions" style="justify-content:flex-end;">
-          <button type="button" class="btn btn-sm btn-primary" id="pd-apply">นำไปคำนวณ LE ทันที</button>
-        </div>
-      </div>
-    `;
-    dialog.querySelector('#pd-close')?.addEventListener('click', () => dialog.close());
-    dialog.querySelector('#pd-apply')?.addEventListener('click', () => {
-      const tokens = dialog.querySelector('#pd-text').value
-        .split(/[\r\n,\t\s]+/)
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map((s) => Math.max(0, Math.round(Number(s) || 0)));
-      if (tokens.length < 22) {
-        showToast(`พบเพียง ${tokens.length} ค่า กรุณาวางให้ครบ 22 กลุ่มอายุ`, true);
-        return;
-      }
-      customDeathsByKey[getLeStateKey(leSexMode)] = tokens.slice(0, 22);
-      dialog.close();
-      showToast('อัปเดตจำนวนผู้เสียชีวิต 22 กลุ่มอายุและคำนวณ LE ใหม่เรียบร้อย');
-      render();
-    });
-    dialog.showModal();
-  }
 
   /* ==================== SUB-TAB RENDERERS ==================== */
 
@@ -2274,6 +2202,7 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
   }
 
   function renderLeSubTab(panel, scoped) {
+    const db = getDb();
     const mArr = scoped.bands.m;
     const fArr = scoped.bands.f;
     const tArr = AGE_BANDS_22.map((_, i) => mArr[i] + fArr[i]);
@@ -2288,18 +2217,70 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
     const movingT = u.moving_m + u.moving_f;
     const unagedTotal = lunarT + centralT + nonthaiT + movingT;
 
-    // Chiang Life Table computation for Male, Female, and Total
-    const refDeathInfo = getDeathReferenceForYear(selectedYear, scoped.total, scoped.male, scoped.female);
-    const deathsTotal = getDeaths22ForMode(scoped, 'total');
-    const deathsMale = getDeaths22ForMode(scoped, 'male');
-    const deathsFemale = getDeaths22ForMode(scoped, 'female');
+    // Provincial Report Data (กยผ. สป.สธ. CauseOfDeath_Groups + IHPP/BOD Thailand Regional Weights + Region 2 Benchmarks)
+    const allCod = Array.isArray(db.causeOfDeathGroups) ? db.causeOfDeathGroups : [];
+    const bodWeights = Array.isArray(db.bodRegionWeights) ? db.bodRegionWeights : [];
+    const r2Benchmarks = Array.isArray(db.region2Benchmarks) ? db.region2Benchmarks : [];
 
-    const ltTotal = computeChiangLifeTable(tArr, deathsTotal);
-    const ltMale = computeChiangLifeTable(mArr, deathsMale);
-    const ltFemale = computeChiangLifeTable(fArr, deathsFemale);
-    const activeLt = leSexMode === 'male' ? ltMale : leSexMode === 'female' ? ltFemale : ltTotal;
-    const activeDeaths = leSexMode === 'male' ? deathsMale : leSexMode === 'female' ? deathsFemale : deathsTotal;
-    const isCustomDeaths = Boolean(customDeathsByKey[getLeStateKey(leSexMode)]);
+    // Pick best matching year for Phetchabun cause-of-death data
+    const codYears = [...new Set(allCod.filter((r) => String(r.province_code) === '67').map((r) => Number(r.year_be)).filter(Boolean))].sort((a, b) => b - a);
+    const codYear = codYears.includes(Number(selectedYear)) ? Number(selectedYear) : (codYears[0] || 2568);
+    const pbhCodRows = allCod.filter((r) => String(r.province_code) === '67' && Number(r.year_be) === codYear);
+
+    // Mid-year population for Phetchabun (official กยผ. สธ. from population table or Region2_Benchmarks)
+    const popTableRow = (db.population || []).find((r) => Number(r.year_be) === codYear)
+      || (db.population || []).slice().sort((a, b) => Number(b.year_be) - Number(a.year_be))[0];
+    const r2Pbh = r2Benchmarks.find((r) => String(r.province_code) === '67' && Number(r.year_be) === codYear)
+      || r2Benchmarks.find((r) => String(r.province_code) === '67');
+    const midPopM = num(r2Pbh?.midyear_pop_male) || num(popTableRow?.male) || sumM22;
+    const midPopF = num(r2Pbh?.midyear_pop_female) || num(popTableRow?.female) || sumF22;
+    const midPopT = num(r2Pbh?.midyear_pop_total) || num(popTableRow?.total) || (midPopM + midPopF);
+    const activeMidPop = provReportSex === 'male' ? midPopM : provReportSex === 'female' ? midPopF : midPopT;
+
+    // Provincial 22-band population for read-only BOD-weighted LE KPI
+    const provDistMapForCod = getDistrictRowsForYear(codYear, 'dopa');
+    const provM22 = empty22();
+    const provF22 = empty22();
+    for (const d of provDistMapForCod.values()) {
+      for (let i = 0; i < 22; i++) {
+        provM22[i] += d.bands.m[i] || 0;
+        provF22[i] += d.bands.f[i] || 0;
+      }
+    }
+    const provT22 = AGE_BANDS_22.map((_, i) => provM22[i] + provF22[i]);
+    const hasProv22 = sumArr(provT22) > 0;
+    const pop22ForLe = provReportSex === 'male'
+      ? (hasProv22 ? provM22 : mArr)
+      : provReportSex === 'female'
+        ? (hasProv22 ? provF22 : fArr)
+        : (hasProv22 ? provT22 : tArr);
+
+    const wpNorth = getRegionWeightProfile(bodWeights, 'north');
+    const bodReport = computeBodAdjustedCauses(pbhCodRows, activeMidPop, wpNorth, provReportSex, pop22ForLe);
+    const bodMale = computeBodAdjustedCauses(pbhCodRows, midPopM, wpNorth, 'male', hasProv22 ? provM22 : mArr);
+    const bodFemale = computeBodAdjustedCauses(pbhCodRows, midPopF, wpNorth, 'female', hasProv22 ? provF22 : fArr);
+    const r2Comp = buildRegion2Comparison(r2Benchmarks, allCod, bodWeights, codYear, provReportSex);
+    const pbhCompRow = r2Comp.rows.find((r) => r.isPhetchabun);
+
+    const isBodMode = provReportMode === 'bod';
+    const sexLabel = provReportSex === 'male' ? 'ชาย' : provReportSex === 'female' ? 'หญิง' : 'รวมทั้งสองเพศ';
+
+    // Top 10 causes for chart (exclude 094 in BOD mode since it has been redistributed)
+    const top10Causes = bodReport.chapters
+      .filter((c) => (isBodMode ? c.code !== '094' : true) && (c.rawDeaths > 0 || c.adjDeaths > 0))
+      .sort((a, b) => (isBodMode ? b.adjRate100k - a.adjRate100k : b.rawRate100k - a.rawRate100k))
+      .slice(0, 10);
+
+    // Filtered rows for cause-of-death table
+    const q = provReportSearch.trim().toLowerCase();
+    const baseCauseRows = provReportScope === 'chapters' ? bodReport.chapters : bodReport.allGroups;
+    const filteredCauseRows = baseCauseRows
+      .filter((c) => !q || c.code.includes(q) || String(c.group_name_th || '').toLowerCase().includes(q) || String(c.icd10 || '').toLowerCase().includes(q))
+      .sort((a, b) => (isBodMode ? b.adjDeaths - a.adjDeaths : b.rawDeaths - a.rawDeaths));
+
+    const activeLe = isBodMode ? bodReport.summary.leAdj : bodReport.summary.leRaw;
+    const activeLeM = isBodMode ? bodMale.summary.leAdj : bodMale.summary.leRaw;
+    const activeLeF = isBodMode ? bodFemale.summary.leAdj : bodFemale.summary.leRaw;
 
     panel.innerHTML = `
       <div class="charts-grid pop-analytics-grid">
@@ -2317,11 +2298,11 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
               <caption id="pop-le-table-cap" class="sr-only">ตาราง 22 กลุ่มอายุมาตรฐานสำหรับคำนวณ LE ปี พ.ศ. ${selectedYear}</caption>
               <thead>
                 <tr>
-                  <th scope="col" data-type="number"><button type="button" class="sort-btn">กลุ่มอายุ</button></th>
-                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn">ชาย</button></th>
-                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn">หญิง</button></th>
-                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn">รวม</button></th>
-                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn">สัดส่วน (%)</button></th>
+                  <th scope="col" data-type="number"><button type="button" class="sort-btn" aria-description="Sortable">กลุ่มอายุ</button></th>
+                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">ชาย</button></th>
+                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">หญิง</button></th>
+                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">รวม</button></th>
+                  <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">สัดส่วน (%)</button></th>
                 </tr>
               </thead>
               <tbody>
@@ -2388,93 +2369,192 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
         </div>
       </article>
 
-      <article class="panel pop-le-calc-card">
+      <article class="panel pop-prov-report-card">
         <div class="panel-head">
           <div>
-            <h3 class="panel-title">เครื่องมือคำนวณอายุคาดเฉลี่ยเมื่อแรกเกิด (Chiang Abridged Life Table — LE: e₀ และ e₆₀)</h3>
+            <h3 class="panel-title">รายงานระดับจังหวัด: เปรียบเทียบประชากรกลางปีและสาเหตุการตาย (เขตสุขภาพที่ 2)</h3>
             <p class="panel-desc">
-              คำนวณตามระเบียบวิธี Chiang (1984) 22 กลุ่มอายุ · แก้ไขตัวเลขผู้เสียชีวิต (D<sub>x</sub>) รายกลุ่มอายุเพื่อจำลองค่า LE จริงได้ทันที
+              ฐานข้อมูลสาเหตุการตาย กองยุทธศาสตร์และแผนงาน (กยผ.) สป.สธ. พ.ศ. ${codYear} คู่กับสูตรและค่าน้ำหนัก (Weight) ระดับภาคจาก IHPP / BOD Thailand
+              ${Number(selectedYear) !== codYear ? ` · <em>แสดงข้อมูลสาเหตุการตายปีล่าสุด พ.ศ. ${codYear}</em>` : ''}
             </p>
           </div>
           <div class="toolbar-actions">
-            <div class="pop-seg-group" role="group" aria-label="เลือกเพศสำหรับคำนวณ LE">
-              <button type="button" class="pop-seg-btn" data-le-sex="total" aria-pressed="${leSexMode === 'total'}">รวม</button>
-              <button type="button" class="pop-seg-btn" data-le-sex="male" aria-pressed="${leSexMode === 'male'}">ชาย</button>
-              <button type="button" class="pop-seg-btn" data-le-sex="female" aria-pressed="${leSexMode === 'female'}">หญิง</button>
+            <div class="pop-seg-group" role="group" aria-label="เลือกเกณฑ์การแสดงผล">
+              <button type="button" class="pop-seg-btn" data-pr-mode="bod" aria-pressed="${isBodMode}">ปรับน้ำหนัก IHPP/BOD</button>
+              <button type="button" class="pop-seg-btn" data-pr-mode="raw" aria-pressed="${!isBodMode}">ข้อมูลดิบ กยผ.</button>
             </div>
-            <button type="button" class="btn btn-sm" id="le-paste-deaths">วางยอดตาย 22 กลุ่ม</button>
-            <button type="button" class="btn btn-sm" id="le-reset-deaths">รีเซ็ตค่าอ้างอิง</button>
-            <button type="button" class="btn btn-sm btn-primary" id="le-export-lt">ส่งออก Life Table CSV</button>
+            <div class="pop-seg-group" role="group" aria-label="เลือกเพศสำหรับรายงานระดับจังหวัด">
+              <button type="button" class="pop-seg-btn" data-pr-sex="total" aria-pressed="${provReportSex === 'total'}">รวม</button>
+              <button type="button" class="pop-seg-btn" data-pr-sex="male" aria-pressed="${provReportSex === 'male'}">ชาย</button>
+              <button type="button" class="pop-seg-btn" data-pr-sex="female" aria-pressed="${provReportSex === 'female'}">หญิง</button>
+            </div>
+            <button type="button" class="btn btn-sm" id="pr-export-csv">ส่งออกรายงาน CSV</button>
+            <button type="button" class="btn btn-sm btn-primary" id="pr-print-report">พิมพ์รายงาน</button>
           </div>
         </div>
-        <div class="panel-body" style="display:flex;flex-direction:column;gap:0.9rem;">
-          <div class="pop-inline-note ${isCustomDeaths ? 'ok' : 'info'}">
-            ${isCustomDeaths
-              ? '✓ กำลังคำนวณจาก<strong>จำนวนผู้เสียชีวิตที่ผู้ใช้ระบุ/วางเอง</strong> ในโหมดปัจจุบัน'
-              : `ℹ ค่าจำนวนผู้เสียชีวิตเริ่มต้นประมาณการสัดส่วนอายุจากฐานผู้เสียชีวิตจริงจังหวัดเพชรบูรณ์ (ตาราง T-7.2 / T-1.5 ปี พ.ศ. ${refDeathInfo.refYear}${refDeathInfo.isFallbackYear ? ` — ใช้ปีล่าสุดแทน ${selectedYear}` : ''}: ชาย ${fmtInt(refDeathInfo.maleDeaths)} / หญิง ${fmtInt(refDeathInfo.femaleDeaths)} / รวม ${fmtInt(refDeathInfo.totalDeaths)} ราย)`}
+
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:1.1rem;">
+          <div class="pop-pr-kpi-grid">
+            <div class="pop-pr-kpi primary">
+              <span>ประชากรกลางปี จ.เพชรบูรณ์ (${sexLabel})</span>
+              <strong>${fmtInt(activeMidPop)} <small>คน</small></strong>
+              <small>อันดับ ${pbhCompRow?.popRank || 1}/5 เขตสุขภาพที่ 2 (รวมเขต ${fmtInt(r2Comp.totalRegionPop)} คน)</small>
+            </div>
+            <div class="pop-pr-kpi">
+              <span>${isBodMode ? 'ผู้เสียชีวิตปรับน้ำหนัก IHPP/BOD' : 'ผู้เสียชีวิตตามมรณบัตร (กยผ.)'}</span>
+              <strong>${fmtInt(Math.round(isBodMode ? bodReport.summary.adjDeaths : bodReport.summary.rawDeaths))} <small>ราย</small></strong>
+              <small>อัตราตายหยาบ (CDR) ${fmtDec(isBodMode ? bodReport.summary.adjDeathRate : bodReport.summary.crudeDeathRate, 2)} ต่อ 1,000 (ดิบ ${fmtInt(bodReport.summary.rawDeaths)} ราย · ${fmtDec(bodReport.summary.crudeDeathRate, 2)})</small>
+            </div>
+            <div class="pop-pr-kpi ${bodReport.summary.illDefinedPct > 20 ? 'warn' : ''}">
+              <span>สาเหตุไม่ระบุชัดเจน (R00-R99 · กลุ่ม 094)</span>
+              <strong>${fmtInt(bodReport.summary.illDefinedDeaths)} <small>ราย (${fmtDec(bodReport.summary.illDefinedPct, 2)}%)</small></strong>
+              <small>${isBodMode ? 'กระจายเข้ากลุ่มโรคตามสัดส่วนธรรมชาติ (ไม่รวม 095) แล้ว' : 'โหมดข้อมูลดิบ กยผ. (ยังไม่กระจาย R00-R99)'}</small>
+            </div>
+            <div class="pop-pr-kpi accent">
+              <span>อายุคาดเฉลี่ย (${isBodMode ? 'ปรับน้ำหนัก IHPP' : 'ฐานดิบ กยผ.'} · e₀)</span>
+              <strong>${activeLe ? fmtDec(activeLe.e0, 2) : '—'} <small>ปี</small></strong>
+              <small>ชาย ${activeLeM ? fmtDec(activeLeM.e0, 2) : '—'} · หญิง ${activeLeF ? fmtDec(activeLeF.e0, 2) : '—'} · e₆₀ = ${activeLe ? fmtDec(activeLe.e60, 2) : '—'} ปี</small>
+            </div>
           </div>
 
-          <div class="pop-le-kpi-strip">
-            <div class="pop-le-kpi primary">
-              <span>อายุคาดเฉลี่ยเมื่อแรกเกิด (e₀ · ${leSexMode === 'male' ? 'ชาย' : leSexMode === 'female' ? 'หญิง' : 'รวม'})</span>
-              <strong>${fmtDec(activeLt.e0, 2)} <small>ปี</small></strong>
-              <small>รวม ${fmtDec(ltTotal.e0, 2)} · ชาย ${fmtDec(ltMale.e0, 2)} · หญิง ${fmtDec(ltFemale.e0, 2)}</small>
+          <div class="pop-bod-formula-box">
+            <div class="pop-bod-formula-head">
+              <strong>เกณฑ์และค่าน้ำหนักระดับภาคที่ใช้งาน: ${esc(wpNorth.region_name_th)}</strong>
+              <button type="button" class="btn btn-sm" id="pr-goto-admin">จัดการไฟล์ กยผ. / แก้ไขค่าน้ำหนัก (หลังบ้าน)</button>
             </div>
-            <div class="pop-le-kpi">
-              <span>อายุคาดเฉลี่ยเมื่ออายุ 60 ปี (e₆₀)</span>
-              <strong>${fmtDec(activeLt.e60, 2)} <small>ปี</small></strong>
-              <small>รวม ${fmtDec(ltTotal.e60, 2)} · ชาย ${fmtDec(ltMale.e60, 2)} · หญิง ${fmtDec(ltFemale.e60, 2)}</small>
-            </div>
-            <div class="pop-le-kpi">
-              <span>อัตราตายหยาบ (CDR)</span>
-              <strong>${fmtDec(activeLt.crudeDeathRate, 2)}</strong>
-              <small>ต่อประชากร 1,000 คน (รวมตาย ${fmtInt(activeLt.totalDeaths)} ราย)</small>
+            <div class="pop-bod-formula-grid">
+              <div><span>ความครบถ้วนการจดทะเบียนการตาย (Completeness):</span> <strong>ชาย ${fmtDec(wpNorth.completeness_male * 100, 1)}% · หญิง ${fmtDec(wpNorth.completeness_female * 100, 1)}% · ทารก &lt;1 ปี ${fmtDec(wpNorth.completeness_infant * 100, 1)}%</strong></div>
+              <div><span>ตัวคูณปรับระดับภาค (1 / Completeness):</span> <strong>×${bodReport.summary.completenessMultiplier.toFixed(4)}</strong></div>
+              <div><span>สูตรคำนวณ BOD:</span> <code>${esc(wpNorth.formula_note)}</code></div>
+              <div><span>แหล่งอ้างอิง:</span> ${esc(wpNorth.source)}</div>
             </div>
           </div>
 
-          <div tabindex="0" role="region" aria-label="ตารางชีพ Chiang Abridged Life Table 22 กลุ่มอายุ" class="table-wrapper" style="max-height:520px;">
-            <table class="stats-table pop-compact-table" id="pop-chiang-table">
-              <thead>
-                <tr>
-                  <th>กลุ่มอายุ</th>
-                  <th class="num">ประชากร (P<sub>x</sub>)</th>
-                  <th class="num">ผู้เสียชีวิต (D<sub>x</sub>)</th>
-                  <th class="num">nMx</th>
-                  <th class="num">nax (ปี)</th>
-                  <th class="num">nqx</th>
-                  <th class="num">lx</th>
-                  <th class="num">ndx</th>
-                  <th class="num">nLx</th>
-                  <th class="num">Tx</th>
-                  <th class="num">e<sub>x</sub> (ปี)</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${activeLt.rows.map((r) => `
-                  <tr class="${r.idx === 0 || r.idx === 13 ? 'pop-highlight-row' : ''}">
-                    <th scope="row">${esc(r.label)}</th>
-                    <td class="num">${fmtInt(r.pop)}</td>
-                    <td class="num">
-                      <input type="number" min="0" class="le-death-input" data-death-idx="${r.idx}" value="${activeDeaths[r.idx]}" aria-label="จำนวนผู้เสียชีวิตกลุ่มอายุ ${esc(r.label)}">
-                    </td>
-                    <td class="num">${r.nMx.toFixed(5)}</td>
-                    <td class="num">${r.nax.toFixed(2)}</td>
-                    <td class="num">${r.nqx.toFixed(5)}</td>
-                    <td class="num">${fmtInt(r.lx)}</td>
-                    <td class="num">${fmtInt(r.ndx)}</td>
-                    <td class="num">${fmtInt(r.nLx)}</td>
-                    <td class="num">${fmtInt(r.Tx)}</td>
-                    <td class="num"><strong>${r.ex.toFixed(2)}</strong></td>
+          <div class="charts-grid pop-analytics-grid">
+            <article class="panel col-6" style="box-shadow:none;border:1px solid var(--border-subtle);">
+              <div class="panel-head">
+                <div>
+                  <h4 class="panel-title" style="font-size:0.98rem;">เปรียบเทียบประชากรกลางปีและอัตราตาย เขตสุขภาพที่ 2 (5 จังหวัด)</h4>
+                  <p class="panel-desc">พิษณุโลก · ตาก · สุโขทัย · เพชรบูรณ์ · อุตรดิตถ์ (พ.ศ. ${codYear})</p>
+                </div>
+              </div>
+              <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
+                <div class="pop-chart-box" style="height:250px;">
+                  <canvas id="pr-r2-chart"></canvas>
+                </div>
+                <div tabindex="0" role="region" aria-label="ตารางเปรียบเทียบ 5 จังหวัด เขตสุขภาพที่ 2" class="table-wrapper">
+                  <table class="stats-table pop-compact-table" id="pr-r2-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">อันดับ</th>
+                        <th scope="col">จังหวัด</th>
+                        <th scope="col" class="num">ประชากรกลางปี</th>
+                        <th scope="col" class="num">${isBodMode ? 'ตาย (IHPP)' : 'ตาย (กยผ.)'}</th>
+                        <th scope="col" class="num">CDR (/1,000)</th>
+                        <th scope="col">สถานะข้อมูลตาย</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${r2Comp.rows.map((r) => `
+                        <tr class="${r.isPhetchabun ? 'pop-highlight-row' : ''}">
+                          <td>#${r.popRank}</td>
+                          <th scope="row">${r.isPhetchabun ? '★ ' : ''}${esc(r.province_th)} (${esc(r.province_code)})</th>
+                          <td class="num">${fmtInt(r.pop_active)}</td>
+                          <td class="num">${r.hasDeaths ? fmtInt(Math.round(isBodMode ? r.deathsAdj : r.deathsRaw)) : '<span style="color:var(--ink-secondary);">—</span>'}</td>
+                          <td class="num">${r.hasDeaths ? fmtDec(isBodMode ? r.cdrAdj : r.cdrRaw, 2) : '<span style="color:var(--ink-secondary);">—</span>'}</td>
+                          <td>
+                            ${r.hasDeaths
+                              ? `<span class="badge-chip ok">พร้อมเปรียบเทียบ</span>`
+                              : `<span class="badge-chip muted">รอนำเข้าไฟล์ กยผ.</span>`}
+                          </td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel col-6" style="box-shadow:none;border:1px solid var(--border-subtle);">
+              <div class="panel-head">
+                <div>
+                  <h4 class="panel-title" style="font-size:0.98rem;">10 อันดับกลุ่มสาเหตุการตายหลัก จ.เพชรบูรณ์ (ต่อแสนประชากร)</h4>
+                  <p class="panel-desc">เปรียบเทียบอัตราตายดิบ กยผ. vs อัตราปรับน้ำหนัก IHPP/BOD (${sexLabel} · พ.ศ. ${codYear})</p>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div class="pop-chart-box" style="height:445px;">
+                  <canvas id="pr-top10-chart"></canvas>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <section aria-label="ตารางสาเหตุการตายจำแนกตามกลุ่มโรค กยผ. สป.สธ.">
+            <div class="panel-head" style="padding:0 0 0.65rem 0;border-bottom:1px solid var(--border-subtle);margin-bottom:0.75rem;">
+              <div>
+                <h4 class="panel-title" style="font-size:0.98rem;">ตารางสาเหตุการตาย จำแนกตามกลุ่มโรค กยผ. สป.สธ. (พ.ศ. ${codYear})</h4>
+                <p class="panel-desc">แสดงทั้งยอดตายดิบตามมรณบัตร และยอดปรับน้ำหนักระดับภาคตามเกณฑ์ IHPP / BOD Thailand (${filteredCauseRows.length} รายการ)</p>
+              </div>
+              <search class="toolbar-actions">
+                <div class="pop-seg-group" role="group" aria-label="ขอบเขตกลุ่มโรค">
+                  <button type="button" class="pop-seg-btn" data-pr-scope="chapters" aria-pressed="${provReportScope === 'chapters'}">20 หมวดหลัก</button>
+                  <button type="button" class="pop-seg-btn" data-pr-scope="all" aria-pressed="${provReportScope === 'all'}">ทั้งหมด 104 กลุ่ม</button>
+                </div>
+                <label for="pr-cod-search" class="sr-only">ค้นหารหัสหรือชื่อกลุ่มโรค</label>
+                <input id="pr-cod-search" type="search" class="field-input" style="max-width:240px;" placeholder="ค้นหารหัส 001..901 หรือชื่อโรค..." value="${esc(provReportSearch)}">
+              </search>
+            </div>
+            <div id="pr-cod-sort-status" role="status" class="sr-only"></div>
+            <div tabindex="0" role="region" aria-labelledby="pr-cod-cap" class="table-wrapper" style="max-height:520px;">
+              <table class="stats-table pop-compact-table" id="pr-cod-table">
+                <caption id="pr-cod-cap" class="sr-only">ตารางสาเหตุการตายจังหวัดเพชรบูรณ์ พ.ศ. ${codYear} เทียบข้อมูลดิบ กยผ. และค่าปรับน้ำหนัก IHPP/BOD</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text"><button type="button" class="sort-btn" aria-description="Sortable">รหัส</button></th>
+                    <th scope="col" data-type="text"><button type="button" class="sort-btn" aria-description="Sortable">กลุ่มสาเหตุการตาย (กยผ. สป.สธ.)</button></th>
+                    <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">ตายดิบ (ราย)</button></th>
+                    <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">อัตรา/แสน (ดิบ)</button></th>
+                    <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">ตายปรับ IHPP (ราย)</button></th>
+                    <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">อัตรา/แสน (IHPP)</button></th>
+                    <th scope="col" data-type="number" class="num"><button type="button" class="sort-btn" aria-description="Sortable">สัดส่วน (%)</button></th>
                   </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  ${filteredCauseRows.map((c) => `
+                    <tr class="${c.isChapter ? 'pop-chapter-row' : ''} ${c.code === '094' ? 'pop-illdef-row' : ''}">
+                      <td data-value="${esc(c.code)}"><code>${esc(c.code)}</code></td>
+                      <th scope="row" data-value="${esc(c.group_name_th)}">
+                        ${c.isChapter ? `<strong>${esc(c.group_name_th)}</strong>` : `<span style="padding-left:0.9rem;">↳ ${esc(c.group_name_th)}</span>`}
+                        ${c.icd10 ? `<span class="pop-icd-tag">${esc(c.icd10)}</span>` : ''}
+                      </th>
+                      <td class="num" data-value="${c.rawDeaths}">${fmtInt(c.rawDeaths)}</td>
+                      <td class="num" data-value="${c.rawRate100k.toFixed(4)}">${fmtDec(c.rawRate100k, 2)}</td>
+                      <td class="num" data-value="${c.adjDeaths.toFixed(2)}"><strong>${fmtDec(c.adjDeaths, 1)}</strong></td>
+                      <td class="num" data-value="${c.adjRate100k.toFixed(4)}"><strong>${fmtDec(c.adjRate100k, 2)}</strong></td>
+                      <td class="num" data-value="${(isBodMode ? c.shareAdjPct : c.shareRawPct).toFixed(4)}">${fmtDec(isBodMode ? c.shareAdjPct : c.shareRawPct, 2)}%</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+                <tfoot>
+                  <tr class="total-row">
+                    <td>รวม</td>
+                    <th scope="row">รวม 20 หมวดหลัก (ทุกสาเหตุ)</th>
+                    <td class="num">${fmtInt(bodReport.summary.rawDeaths)}</td>
+                    <td class="num">${fmtDec(bodReport.summary.crudeDeathRate * 100, 2)}</td>
+                    <td class="num">${fmtDec(bodReport.summary.adjDeaths, 1)}</td>
+                    <td class="num">${fmtDec(bodReport.summary.adjDeathRate * 100, 2)}</td>
+                    <td class="num">100.00%</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
         </div>
       </article>
     `;
 
-    // Population Pyramid Chart (reversed so 100+ at top, <1 at bottom)
+    // 1. Population Pyramid Chart (reversed so 100+ at top, <1 at bottom)
     if (window.Chart) {
       const pyrCanvas = panel.querySelector('#pop-pyramid-chart');
       if (pyrCanvas) {
@@ -2521,8 +2601,93 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
           },
         });
       }
+
+      // 2. Health Region 2 Mid-Year Population Comparison Chart
+      const r2Canvas = panel.querySelector('#pr-r2-chart');
+      if (r2Canvas) {
+        charts.r2Comp = new window.Chart(r2Canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: r2Comp.rows.map((r) => r.province_th),
+            datasets: [
+              {
+                label: `ประชากรกลางปี (${sexLabel})`,
+                data: r2Comp.rows.map((r) => r.pop_active),
+                backgroundColor: r2Comp.rows.map((r) => (r.isPhetchabun ? '#0B5D4B' : '#94A3B8')),
+                borderRadius: 5,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => {
+                    const r = r2Comp.rows[ctx.dataIndex];
+                    const cdrText = r.hasDeaths ? ` · CDR ${fmtDec(isBodMode ? r.cdrAdj : r.cdrRaw, 2)}/1,000` : ' · รอนำเข้าข้อมูลตาย กยผ.';
+                    return `ประชากรกลางปี: ${fmtInt(r.pop_active)} คน${cdrText}`;
+                  },
+                },
+              },
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: { callback: (v) => `${(Number(v) / 1000).toLocaleString('th-TH')}k` },
+              },
+            },
+          },
+        });
+      }
+
+      // 3. Top 10 Causes of Death (Raw กยผ. vs IHPP/BOD Adjusted per 100,000)
+      const top10Canvas = panel.querySelector('#pr-top10-chart');
+      if (top10Canvas && top10Causes.length > 0) {
+        charts.top10 = new window.Chart(top10Canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: top10Causes.map((c) => `${c.code} ${c.shortName}`),
+            datasets: [
+              {
+                label: 'อัตราตายดิบ กยผ. (/แสน)',
+                data: top10Causes.map((c) => Number(c.rawRate100k.toFixed(2))),
+                backgroundColor: '#94A3B8',
+                borderRadius: 4,
+              },
+              {
+                label: 'อัตราปรับน้ำหนัก IHPP/BOD (/แสน)',
+                data: top10Causes.map((c) => Number(c.adjRate100k.toFixed(2))),
+                backgroundColor: '#0B5D4B',
+                borderRadius: 4,
+              },
+            ],
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top' },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => `${ctx.dataset.label}: ${fmtDec(ctx.parsed.x, 2)} ต่อแสนประชากร`,
+                },
+              },
+            },
+            scales: {
+              x: { beginAtZero: true, title: { display: true, text: 'อัตราตายต่อแสนประชากร' } },
+              y: { ticks: { font: { size: 11 } } },
+            },
+          },
+        });
+      }
     }
 
+    // Bindings
     panel.querySelector('#pop-le-export-csv')?.addEventListener('click', () => {
       downloadCsv(
         `phetchabun_le_22bands_${selectedYear}_${basis}.csv`,
@@ -2539,40 +2704,41 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
         showToast('ดาวน์โหลดภาพพีระมิดประชากร PNG เรียบร้อย');
       }
     });
-    panel.querySelectorAll('[data-le-sex]').forEach((btn) => {
-      btn.addEventListener('click', () => { leSexMode = btn.dataset.leSex; render(); });
+    panel.querySelectorAll('[data-pr-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => { provReportMode = btn.dataset.prMode; render(); });
     });
-    panel.querySelector('#le-paste-deaths')?.addEventListener('click', () => openPasteDeathsModal(scoped));
-    panel.querySelector('#le-reset-deaths')?.addEventListener('click', () => {
-      delete customDeathsByKey[getLeStateKey(leSexMode)];
-      showToast('รีเซ็ตจำนวนผู้เสียชีวิตเป็นค่าอ้างอิงจังหวัดเพชรบูรณ์เรียบร้อย');
-      render();
+    panel.querySelectorAll('[data-pr-sex]').forEach((btn) => {
+      btn.addEventListener('click', () => { provReportSex = btn.dataset.prSex; render(); });
     });
-    panel.querySelector('#le-export-lt')?.addEventListener('click', () => {
+    panel.querySelectorAll('[data-pr-scope]').forEach((btn) => {
+      btn.addEventListener('click', () => { provReportScope = btn.dataset.prScope; render(); });
+    });
+    panel.querySelector('#pr-cod-search')?.addEventListener('input', (e) => {
+      provReportSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      render().then(() => {
+        const inp = container?.querySelector('#pr-cod-search');
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      });
+    });
+    panel.querySelector('#pr-export-csv')?.addEventListener('click', () => {
       downloadCsv(
-        `phetchabun_life_table_${selectedYear}_${leSexMode}.csv`,
-        ['age_band', 'pop_Px', 'deaths_Dx', 'nMx', 'nax', 'nqx', 'lx', 'ndx', 'nLx', 'Tx', 'ex'],
-        activeLt.rows.map((r) => [
-          r.label, r.pop, r.deaths, r.nMx.toFixed(6), r.nax.toFixed(2), r.nqx.toFixed(6),
-          Math.round(r.lx), Math.round(r.ndx), Math.round(r.nLx), Math.round(r.Tx), r.ex.toFixed(3),
+        `phetchabun_provincial_cod_bod_${codYear}_${provReportSex}.csv`,
+        ['group_code', 'group_name_th', 'icd10_range', 'is_chapter', 'deaths_raw', 'rate_per_100k_raw', 'deaths_ihpp_bod', 'rate_per_100k_ihpp_bod', 'share_ihpp_pct'],
+        filteredCauseRows.map((c) => [
+          c.code, c.group_name_th, c.icd10, c.isChapter ? 'CHAPTER' : 'SUB',
+          c.rawDeaths, c.rawRate100k.toFixed(2), c.adjDeaths.toFixed(2), c.adjRate100k.toFixed(2), c.shareAdjPct.toFixed(2),
         ])
       );
-      showToast('ส่งออกตารางชีพ Chiang Life Table (CSV) เรียบร้อย');
+      showToast(`ส่งออกรายงานสาเหตุการตายระดับจังหวัด พ.ศ. ${codYear} (CSV) เรียบร้อย`);
     });
-
-    panel.querySelectorAll('.le-death-input').forEach((inp) => {
-      inp.addEventListener('change', (e) => {
-        const idx = Number(e.target.dataset.deathIdx);
-        const val = Math.max(0, Math.round(Number(e.target.value) || 0));
-        const key = getLeStateKey(leSexMode);
-        const arr = [...(customDeathsByKey[key] || activeDeaths)];
-        arr[idx] = val;
-        customDeathsByKey[key] = arr;
-        render();
-      });
+    panel.querySelector('#pr-print-report')?.addEventListener('click', () => window.print());
+    panel.querySelector('#pr-goto-admin')?.addEventListener('click', () => {
+      document.querySelector('#nav-admin')?.click();
     });
 
     bindSortableTable(panel.querySelector('#pop-le-table'), panel.querySelector('#pop-le-sort-status'));
+    bindSortableTable(panel.querySelector('#pr-cod-table'), panel.querySelector('#pr-cod-sort-status'));
   }
 
   /* ==================== MAIN SHELL RENDER ==================== */

@@ -34,6 +34,11 @@ import { fmtInt, fmtDec, num, round2 } from './calculations.js';
 import { renderDataSourcesStrip } from './hdc-dopa.js';
 import { parseCsvText, safeJsonParse } from './custom-reports.js';
 import { parseDopaSmartPaste } from './population-hub.js';
+import {
+  HEALTH_REGION_2_PROVINCES,
+  parseMophDiseaseGroupXlsx,
+  parseMophDiseaseGroupText,
+} from './bod-engine.js';
 import { formatThaiDateTime, getThaiDateStr } from './time.js';
 
 function esc(v) {
@@ -238,6 +243,65 @@ const ADMIN_SCHEMAS = {
     ],
     listCols: ['year_be', 'year_ce', 'male', 'female', 'total', 'source'],
   },
+  causeOfDeathGroups: {
+    label: '[กยผ. สป.สธ. / BOD] สาเหตุการตาย 103 กลุ่มโรค (CauseOfDeath_Groups)',
+    columns: [
+      { key: 'year_be', label: 'ปี พ.ศ.', type: 'number', required: true },
+      { key: 'province_code', label: 'รหัสจังหวัด (67/65/63/64/53)', type: 'text', required: true },
+      { key: 'province_th', label: 'จังหวัด', type: 'text', required: true },
+      { key: 'health_region', label: 'เขตสุขภาพ', type: 'number', required: true },
+      { key: 'bod_region', label: 'ภูมิภาค BOD (north/northeast/central/south/bkk)', type: 'text', required: true },
+      { key: 'group_code', label: 'รหัสกลุ่มโรค (001..901)', type: 'text', required: true },
+      { key: 'group_name_th', label: 'สาเหตุการตาย (กยผ. สป.สธ.)', type: 'text', required: true, full: true },
+      { key: 'is_chapter', label: 'เป็นหมวดหลัก (TRUE/FALSE)', type: 'text' },
+      { key: 'parent_code', label: 'รหัสหมวดหลัก', type: 'text' },
+      { key: 'icd10_range', label: 'ช่วงรหัส ICD-10', type: 'text' },
+      { key: 'deaths_male', label: 'ตาย ชาย (ราย)', type: 'number', required: true },
+      { key: 'deaths_female', label: 'ตาย หญิง (ราย)', type: 'number', required: true },
+      { key: 'deaths_total', label: 'ตาย รวม (ราย)', type: 'number', required: true },
+      { key: 'source', label: 'แหล่งที่มา', type: 'text', full: true },
+    ],
+    listCols: ['year_be', 'province_th', 'group_code', 'group_name_th', 'deaths_total', 'deaths_male', 'deaths_female'],
+  },
+  bodRegionWeights: {
+    label: '[IHPP / BOD Thailand] สูตรและค่าน้ำหนักระดับภาค (BOD_RegionWeights)',
+    columns: [
+      { key: 'region_code', label: 'รหัสภาค (north/northeast/central/south/bkk)', type: 'text', required: true },
+      { key: 'region_name_th', label: 'ชื่อภาค / เขตสุขภาพ', type: 'text', required: true, full: true },
+      { key: 'health_regions', label: 'เขตสุขภาพที่ครอบคลุม', type: 'text' },
+      { key: 'completeness_male', label: 'ความครบถ้วนการตาย ชาย (0.50–1.00)', type: 'number', step: '0.001', required: true },
+      { key: 'completeness_female', label: 'ความครบถ้วนการตาย หญิง (0.50–1.00)', type: 'number', step: '0.001', required: true },
+      { key: 'completeness_infant', label: 'ความครบถ้วนการตาย ทารก <1 ปี (0.40–1.00)', type: 'number', step: '0.001', required: true },
+      { key: 'ill_defined_redistribution', label: 'วิธีกระจาย R00-R99 (proportional_natural/none)', type: 'text', required: true },
+      { key: 'exclude_external_from_redist', label: 'ไม่กระจายเข้ากลุ่ม 095 สาเหตุภายนอก (TRUE/FALSE)', type: 'text' },
+      { key: 'chapter_weights_json', label: 'ค่าน้ำหนักรายหมวดโรค JSON (ค่าเริ่มต้น 1.00)', type: 'textarea', full: true },
+      { key: 'formula_note', label: 'สูตรคำนวณอ้างอิง', type: 'text', full: true },
+      { key: 'source', label: 'แหล่งอ้างอิง IHPP / BOD', type: 'text', full: true },
+    ],
+    listCols: ['region_code', 'region_name_th', 'completeness_male', 'completeness_female', 'completeness_infant', 'ill_defined_redistribution'],
+  },
+  region2Benchmarks: {
+    label: '[เขตสุขภาพที่ 2] เปรียบเทียบประชากรกลางปีและการตาย 5 จังหวัด (Region2_Benchmarks)',
+    columns: [
+      { key: 'year_be', label: 'ปี พ.ศ.', type: 'number', required: true },
+      { key: 'health_region', label: 'เขตสุขภาพ', type: 'number', required: true },
+      { key: 'province_code', label: 'รหัสจังหวัด', type: 'text', required: true },
+      { key: 'province_th', label: 'ชื่อจังหวัด', type: 'text', required: true },
+      { key: 'bod_region', label: 'ภูมิภาค BOD', type: 'text' },
+      { key: 'midyear_pop_male', label: 'ประชากรกลางปี ชาย', type: 'number', required: true },
+      { key: 'midyear_pop_female', label: 'ประชากรกลางปี หญิง', type: 'number', required: true },
+      { key: 'midyear_pop_total', label: 'ประชากรกลางปี รวม', type: 'number', required: true },
+      { key: 'hdc_active_pop', label: 'ประชากร HDC (Type 1+3)', type: 'number' },
+      { key: 'deaths_male', label: 'ตาย ชาย (ราย)', type: 'number' },
+      { key: 'deaths_female', label: 'ตาย หญิง (ราย)', type: 'number' },
+      { key: 'deaths_total', label: 'ตาย รวม (ราย)', type: 'number' },
+      { key: 'ill_defined_deaths', label: 'ตายไม่ระบุสาเหตุ R00-R99 (ราย)', type: 'number' },
+      { key: 'top_cause_th', label: 'สาเหตุการตายอันดับ 1', type: 'text', full: true },
+      { key: 'pop_source', label: 'แหล่งข้อมูลประชากร', type: 'text', full: true },
+      { key: 'death_source', label: 'แหล่งข้อมูลการตาย', type: 'text', full: true },
+    ],
+    listCols: ['year_be', 'province_th', 'midyear_pop_total', 'deaths_total', 'ill_defined_deaths', 'death_source'],
+  },
 };
 
 const CSV_TEMPLATES = {
@@ -260,6 +324,21 @@ const CSV_TEMPLATES = {
     name: 'template_strategic_health_kpis.csv',
     headers: ['id', 'kpi_code', 'fiscal_year', 'group_name', 'kpi_name_th', 'hdc_table_name', 'geo_level', 'district_code', 'district_th', 'hcode', 'target_pct', 'target_pop', 'result_pop', 'result_pct', 'status'],
     sample: ['strat-2569-6701-01', 'STRAT-NCD-03', '2569', 'เสา 3: โรคไม่ติดต่อเรื้อรัง (NCDs)', 'ร้อยละผู้ป่วยเบาหวานควบคุมได้ดี HbA1c < 7% (อ.เมือง)', 's_dm_control', 'district', '6701', 'อำเภอเมืองเพชรบูรณ์', '', '40', '4200', '1890', '45.00', 'ผ่านเกณฑ์'],
+  },
+  causeOfDeathGroups: {
+    name: 'template_cause_of_death_groups.csv',
+    headers: ['id', 'year_be', 'province_code', 'province_th', 'health_region', 'bod_region', 'group_code', 'group_name_th', 'is_chapter', 'parent_code', 'icd10_range', 'deaths_male', 'deaths_female', 'deaths_total', 'source'],
+    sample: ['cod-2568-65-026', '2568', '65', 'พิษณุโลก', '2', 'north', '026', 'เนื้องอก (C00-D48)', 'TRUE', '026', 'C00-D48', '820', '510', '1330', 'กยผ. สป.สธ.'],
+  },
+  bodRegionWeights: {
+    name: 'template_bod_region_weights.csv',
+    headers: ['id', 'region_code', 'region_name_th', 'health_regions', 'completeness_male', 'completeness_female', 'completeness_infant', 'ill_defined_redistribution', 'exclude_external_from_redist', 'chapter_weights_json', 'formula_note', 'source'],
+    sample: ['bod-w-north', 'north', 'ภาคเหนือ (เขตสุขภาพที่ 1, 2, 3)', '1,2,3', '0.952', '0.948', '0.880', 'proportional_natural', 'TRUE', '{}', 'D_adj = (D_raw + D_redist(R00-R99)) / Completeness_region × W_chapter', 'IHPP / BOD Thailand'],
+  },
+  region2Benchmarks: {
+    name: 'template_region2_benchmarks.csv',
+    headers: ['id', 'year_be', 'health_region', 'province_code', 'province_th', 'bod_region', 'midyear_pop_male', 'midyear_pop_female', 'midyear_pop_total', 'hdc_active_pop', 'deaths_male', 'deaths_female', 'deaths_total', 'ill_defined_deaths', 'top_cause_th', 'pop_source', 'death_source'],
+    sample: ['r2-2568-65', '2568', '2', '65', 'พิษณุโลก', 'north', '407714', '427766', '835480', '615412', '4120', '3180', '7300', '1450', 'เนื้องอก (C00-D48)', 'กรมการปกครอง 2568', 'กยผ. สป.สธ.'],
   },
 };
 
@@ -599,8 +678,48 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <article class="panel col-12">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">นำเข้าไฟล์ CSV แบบกลุ่ม (กบรส. #3 / มท. #6 / กลุ่มงานยุทธศาสตร์ #4)</h3>
-              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล, 22 กลุ่มอายุ LE หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
+              <h3 class="panel-title">นำเข้าสาเหตุการตาย กยผ. สป.สธ. (report-disease-group-XXXX.xlsx) &amp; ค่าน้ำหนัก IHPP / BOD Thailand</h3>
+              <p class="panel-desc">รองรับไฟล์ Excel <code>.xlsx</code> ต้นฉบับจาก กองยุทธศาสตร์และแผนงาน (กยผ.) สป.สธ. (103 กลุ่มโรค + 901 COVID-19 · แยกเพศ &amp; 22 กลุ่มอายุ) หรือวางข้อความ TSV/CSV — สามารถนำเข้าได้ทั้ง จ.เพชรบูรณ์ และจังหวัดอื่นในเขตสุขภาพที่ 2 เพื่อเปรียบเทียบพร้อมค่าน้ำหนักระดับภาคจาก IHPP / BOD</p>
+            </div>
+          </div>
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:0.9rem;">
+            <div class="form-grid">
+              <div class="field">
+                <label for="admin-cod-year">ปี พ.ศ. ของรายงาน</label>
+                <input id="admin-cod-year" type="number" class="field-input" value="2568" min="2560" max="2600">
+              </div>
+              <div class="field">
+                <label for="admin-cod-prov">จังหวัด (ตรวจจับอัตโนมัติจากไฟล์ หรือเลือกเอง)</label>
+                <select id="admin-cod-prov" class="field-select">
+                  <option value="auto">ตรวจจับอัตโนมัติจากแถว "พื้นที่รับผิดชอบ : จังหวัด..."</option>
+                  ${HEALTH_REGION_2_PROVINCES.map((p) => `<option value="${p.code}">${esc(p.th)} (${p.code})</option>`).join('')}
+                </select>
+              </div>
+              <div class="field full">
+                <label for="admin-cod-file">อัปโหลดไฟล์ <code>report-disease-group-XXXX.xlsx</code> หรือ <code>.csv</code></label>
+                <input id="admin-cod-file" type="file" accept=".xlsx,.csv,.tsv,.txt" class="field-input">
+              </div>
+              <div class="field full">
+                <label for="admin-cod-paste">หรือวางตารางคัดลอกจาก Excel กยผ. (Smart Paste TSV/CSV)</label>
+                <textarea id="admin-cod-paste" class="field-input" rows="4" style="font-family:var(--font-mono);font-size:0.78rem;line-height:1.4;" placeholder="วางตารางจากไฟล์ report-disease-group-2568.xlsx (คอลัมน์ รหัสกลุ่มโรค, สาเหตุตาย, เพศ, รวม, <1, 1..>85)..."></textarea>
+              </div>
+            </div>
+            <div class="toolbar-actions" style="flex-wrap:wrap;">
+              <button type="button" id="btn-cod-preview" class="btn btn-sm">ตรวจสอบไฟล์ / ข้อมูลที่วาง</button>
+              <button type="button" id="btn-cod-import" class="btn btn-sm btn-primary">นำเข้าลง CauseOfDeath_Groups &amp; อัปเดตเขต 2</button>
+              <button type="button" id="btn-cod-open-weights" class="btn btn-sm">แก้ไขสูตร &amp; ค่าน้ำหนักระดับภาค (BOD_RegionWeights)</button>
+              <button type="button" id="btn-cod-open-r2" class="btn btn-sm">จัดการเทียบ 5 จังหวัดเขต 2 (Region2_Benchmarks)</button>
+              <button type="button" id="btn-cod-open-crud" class="btn btn-sm">ดูตารางสาเหตุการตายรายแถว</button>
+            </div>
+            <div id="admin-cod-result" style="font-size:0.84rem;"></div>
+          </div>
+        </article>
+
+        <article class="panel col-12">
+          <div class="panel-head">
+            <div>
+              <h3 class="panel-title">นำเข้าไฟล์ CSV แบบกลุ่ม (กบรส. #3 / มท. #6 / กลุ่มงานยุทธศาสตร์ #4 / กยผ. BOD)</h3>
+              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล, 22 กลุ่มอายุ LE, สาเหตุการตาย 103 กลุ่มโรค หรือค่าน้ำหนัก IHPP/BOD</p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
@@ -611,6 +730,9 @@ export function createAdminController({ container, dialog, getState, reloadData,
                   <option value="healthFacilities">กบรส. #3 — หน่วยบริการและเตียง (HealthFacilities)</option>
                   <option value="dopaPopulation">มท. #6 — ประชากรรายอำเภอ/ตำบล (DOPA_Population)</option>
                   <option value="dopaPopAge">มท. #6 / LE — ประชากร 5+ ปี &amp; 22 กลุ่มอายุ (DOPA_PopAge)</option>
+                  <option value="causeOfDeathGroups">กยผ. สป.สธ. — สาเหตุการตาย 103 กลุ่มโรค (CauseOfDeath_Groups)</option>
+                  <option value="bodRegionWeights">IHPP / BOD — สูตรและค่าน้ำหนักระดับภาค (BOD_RegionWeights)</option>
+                  <option value="region2Benchmarks">เขตสุขภาพที่ 2 — เปรียบเทียบประชากรกลางปีและการตาย 5 จังหวัด (Region2_Benchmarks)</option>
                   <option value="hdcKpis">กลุ่มงานยุทธศาสตร์ #4 — ตัวชี้วัดสถานการณ์สุขภาพ (HDC_KPIs)</option>
                 </select>
               </div>
@@ -973,6 +1095,123 @@ export function createAdminController({ container, dialog, getState, reloadData,
       render();
     });
 
+    // กยผ. สป.สธ. report-disease-group-XXXX.xlsx / CSV / Smart Paste importer
+    const codResultBox = target.querySelector('#admin-cod-result');
+    const parseCodInput = async () => {
+      const yearInput = Number(target.querySelector('#admin-cod-year')?.value) || 2568;
+      const provSel = target.querySelector('#admin-cod-prov')?.value || 'auto';
+      const provObj = provSel !== 'auto' ? HEALTH_REGION_2_PROVINCES.find((p) => p.code === provSel) : null;
+      const file = target.querySelector('#admin-cod-file')?.files?.[0];
+      const pasteText = target.querySelector('#admin-cod-paste')?.value?.trim() || '';
+
+      let yearBe = yearInput;
+      if (file) {
+        const ym = file.name.match(/(25\d{2})/);
+        if (ym) yearBe = Number(ym[1]);
+      }
+      const opts = {
+        yearBe,
+        provinceCode: provObj?.code,
+        provinceTh: provObj?.th,
+        sourceLabel: file ? `กยผ. สป.สธ. (${file.name})` : `กยผ. สป.สธ. Smart Paste (พ.ศ. ${yearBe})`,
+      };
+
+      if (file) {
+        if (file.name.toLowerCase().endsWith('.xlsx')) {
+          const buf = await file.arrayBuffer();
+          return parseMophDiseaseGroupXlsx(buf, opts);
+        }
+        const txt = await file.text();
+        return parseMophDiseaseGroupText(txt, opts);
+      }
+      if (pasteText) {
+        return parseMophDiseaseGroupText(pasteText, opts);
+      }
+      throw new Error('กรุณาเลือกไฟล์ .xlsx / .csv หรือวางตารางสาเหตุการตายก่อน');
+    };
+
+    target.querySelector('#btn-cod-preview')?.addEventListener('click', async () => {
+      try {
+        const parsed = await parseCodInput();
+        const s = parsed.summary;
+        if (!s.groupCount) throw new Error('ไม่พบแถวกลุ่มโรค (001..901) ในข้อมูลที่เลือก');
+        codResultBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ตรวจพบ จ.${esc(parsed.provinceTh)} (${esc(parsed.provinceCode)}) ปี พ.ศ. ${parsed.yearBe} · ${s.groupCount} กลุ่มโรค (${s.chapterCount} หมวดหลัก) · ตายรวม ${fmtInt(s.totalDeaths)} ราย (ชาย ${fmtInt(s.maleDeaths)} / หญิง ${fmtInt(s.femaleDeaths)}) · R00-R99 (094) = ${fmtInt(s.illDefinedDeaths)} ราย (${fmtDec(s.illDefinedPct, 2)}%)</span>`;
+      } catch (err) {
+        codResultBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+      }
+    });
+
+    target.querySelector('#btn-cod-import')?.addEventListener('click', async () => {
+      const btn = target.querySelector('#btn-cod-import');
+      btn.disabled = true;
+      try {
+        const parsed = await parseCodInput();
+        if (!parsed.records.length) throw new Error('ไม่พบแถวกลุ่มโรคสำหรับนำเข้า');
+        const res = await bulkImportRecords('causeOfDeathGroups', parsed.records, {
+          sourceId: 'src-02',
+          sourceName: `กยผ. สป.สธ. จ.${parsed.provinceTh} (${parsed.yearBe})`,
+          yearBe: parsed.yearBe,
+        });
+
+        // Also update Region2_Benchmarks summary row if province is in Health Region 2
+        const existingR2 = (db.region2Benchmarks || []).find(
+          (r) => String(r.province_code) === parsed.provinceCode && Number(r.year_be) === parsed.yearBe
+        ) || (db.region2Benchmarks || []).find((r) => String(r.province_code) === parsed.provinceCode);
+
+        if (HEALTH_REGION_2_PROVINCES.some((p) => p.code === parsed.provinceCode)) {
+          const s = parsed.summary;
+          await upsertRecord('region2Benchmarks', {
+            id: `r2-${parsed.yearBe}-${parsed.provinceCode}`,
+            year_be: parsed.yearBe,
+            health_region: 2,
+            province_code: parsed.provinceCode,
+            province_th: parsed.provinceTh,
+            bod_region: parsed.bodRegion || 'north',
+            midyear_pop_male: existingR2?.midyear_pop_male || 0,
+            midyear_pop_female: existingR2?.midyear_pop_female || 0,
+            midyear_pop_total: existingR2?.midyear_pop_total || 0,
+            hdc_active_pop: existingR2?.hdc_active_pop || 0,
+            deaths_male: s.maleDeaths,
+            deaths_female: s.femaleDeaths,
+            deaths_total: s.totalDeaths,
+            ill_defined_deaths: s.illDefinedDeaths,
+            top_cause_code: s.topCauseCode,
+            top_cause_th: s.topCauseTh,
+            top_cause_deaths: s.topCauseDeaths,
+            pop_source: existingR2?.pop_source || 'กรมการปกครอง',
+            death_source: `กยผ. สป.สธ. (${parsed.yearBe})`,
+            updated_at: new Date().toISOString(),
+          }, `อัปเดตสรุปการตาย จ.${parsed.provinceTh} ปี ${parsed.yearBe} เขตสุขภาพที่ 2`);
+        }
+
+        const msg = `นำเข้าสาเหตุการตาย จ.${parsed.provinceTh} ปี ${parsed.yearBe} สำเร็จ: เพิ่มใหม่ ${res.inserted} / อัปเดต ${res.updated} กลุ่มโรค`;
+        codResultBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
+        showToast(msg);
+        await reloadData();
+        render();
+      } catch (err) {
+        codResultBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+        handleAuthError(err);
+        btn.disabled = false;
+      }
+    });
+
+    target.querySelector('#btn-cod-open-weights')?.addEventListener('click', () => {
+      activeTable = 'bodRegionWeights';
+      activeSubView = 'data';
+      render();
+    });
+    target.querySelector('#btn-cod-open-r2')?.addEventListener('click', () => {
+      activeTable = 'region2Benchmarks';
+      activeSubView = 'data';
+      render();
+    });
+    target.querySelector('#btn-cod-open-crud')?.addEventListener('click', () => {
+      activeTable = 'causeOfDeathGroups';
+      activeSubView = 'data';
+      render();
+    });
+
     target.querySelector('#btn-download-tpl').addEventListener('click', () => {
       const key = target.querySelector('#bulk-target-table').value;
       downloadTemplateCsv(key);
@@ -1001,6 +1240,9 @@ export function createAdminController({ container, dialog, getState, reloadData,
           healthFacilities: { sourceId: 'src-03', sourceName: 'กบรส. (CSV Import)' },
           dopaPopulation: { sourceId: 'src-06', sourceName: 'สำนักทะเบียนราษฎร์ มท. (CSV Import)' },
           dopaPopAge: { sourceId: 'src-06', sourceName: 'DOPA 22 กลุ่มอายุ LE (CSV Import)' },
+          causeOfDeathGroups: { sourceId: 'src-02', sourceName: 'กยผ. สป.สธ. สาเหตุการตาย (CSV Import)' },
+          bodRegionWeights: { sourceId: 'src-02', sourceName: 'IHPP / BOD Thailand ค่าน้ำหนักระดับภาค (CSV Import)' },
+          region2Benchmarks: { sourceId: 'src-02', sourceName: 'เขตสุขภาพที่ 2 เปรียบเทียบ 5 จังหวัด (CSV Import)' },
           hdcKpis: { sourceId: 'src-04', sourceName: 'กลุ่มงานพัฒนายุทธศาสตร์ฯ (CSV Import)' },
         };
         const res = await bulkImportRecords(key, records, sourceMap[key]);

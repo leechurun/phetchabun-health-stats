@@ -226,14 +226,22 @@ export async function fetchAllData() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (!json.ok || !json.data) throw new Error(json.error || 'Invalid API payload');
-      if (!json.data.strategicSituation || !Array.isArray(json.data.dopaPopAge) || !json.data.dopaPopAge.length) {
+      const needsHydrate =
+        !json.data.strategicSituation ||
+        !Array.isArray(json.data.dopaPopAge) || !json.data.dopaPopAge.length ||
+        !Array.isArray(json.data.causeOfDeathGroups) || !json.data.causeOfDeathGroups.length ||
+        !Array.isArray(json.data.bodRegionWeights) || !json.data.bodRegionWeights.length ||
+        !Array.isArray(json.data.region2Benchmarks) || !json.data.region2Benchmarks.length;
+      if (needsHydrate) {
         try {
           const snap = await fetchInitialSnapshot();
           if (!json.data.strategicSituation && snap?.strategicSituation) {
             json.data.strategicSituation = snap.strategicSituation;
           }
-          if ((!Array.isArray(json.data.dopaPopAge) || !json.data.dopaPopAge.length) && Array.isArray(snap?.dopaPopAge)) {
-            json.data.dopaPopAge = snap.dopaPopAge;
+          for (const k of ['dopaPopAge', 'causeOfDeathGroups', 'bodRegionWeights', 'region2Benchmarks']) {
+            if ((!Array.isArray(json.data[k]) || !json.data[k].length) && Array.isArray(snap?.[k])) {
+              json.data[k] = snap[k];
+            }
           }
         } catch {}
       }
@@ -245,7 +253,13 @@ export async function fetchAllData() {
   }
 
   let local = readLocalDb();
-  if (!local || !local.dataSources || !local.geoMaster || !local.strategicSituation || !Array.isArray(local.dopaPopAge) || !local.dopaPopAge.length) {
+  if (
+    !local || !local.dataSources || !local.geoMaster || !local.strategicSituation ||
+    !Array.isArray(local.dopaPopAge) || !local.dopaPopAge.length ||
+    !Array.isArray(local.causeOfDeathGroups) || !local.causeOfDeathGroups.length ||
+    !Array.isArray(local.bodRegionWeights) || !local.bodRegionWeights.length ||
+    !Array.isArray(local.region2Benchmarks) || !local.region2Benchmarks.length
+  ) {
     local = await fetchInitialSnapshot();
     writeLocalDb(local);
   }

@@ -67,6 +67,9 @@ const TABLE_MAP = {
   hdcKpis: 'HDC_KPIs',
   dopaPopulation: 'DOPA_Population',
   dopaPopAge: 'DOPA_PopAge',
+  causeOfDeathGroups: 'CauseOfDeath_Groups',
+  bodRegionWeights: 'BOD_RegionWeights',
+  region2Benchmarks: 'Region2_Benchmarks',
   customReports: 'CustomReports',
 };
 
@@ -80,12 +83,32 @@ const DOPA_POP_AGE_HEADERS_ = [
   'age_bands_json', 'single_ages_json', 'notes', 'updated_at',
 ];
 
-function ensureDopaPopAgeSheet_(ss) {
-  let sheet = ss.getSheetByName('DOPA_PopAge');
+const CAUSE_OF_DEATH_GROUPS_HEADERS_ = [
+  'id', 'year_be', 'province_code', 'province_th', 'health_region', 'bod_region',
+  'group_code', 'group_name_th', 'is_chapter', 'parent_code', 'icd10_range',
+  'deaths_male', 'deaths_female', 'deaths_total', 'age_bands_json', 'source', 'updated_at',
+];
+
+const BOD_REGION_WEIGHTS_HEADERS_ = [
+  'id', 'region_code', 'region_name_th', 'health_regions',
+  'completeness_male', 'completeness_female', 'completeness_infant',
+  'ill_defined_redistribution', 'exclude_external_from_redist',
+  'chapter_weights_json', 'formula_note', 'source', 'updated_at',
+];
+
+const REGION2_BENCHMARKS_HEADERS_ = [
+  'id', 'year_be', 'health_region', 'province_code', 'province_th', 'bod_region',
+  'midyear_pop_male', 'midyear_pop_female', 'midyear_pop_total', 'hdc_active_pop',
+  'deaths_male', 'deaths_female', 'deaths_total', 'ill_defined_deaths',
+  'top_cause_code', 'top_cause_th', 'top_cause_deaths', 'pop_source', 'death_source', 'updated_at',
+];
+
+function ensureNamedSheet_(ss, sheetName, expectedHeaders) {
+  let sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
-    sheet = ss.insertSheet('DOPA_PopAge');
-    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setValues([DOPA_POP_AGE_HEADERS_]);
-    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setFontWeight('bold');
+    sheet = ss.insertSheet(sheetName);
+    sheet.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
+    sheet.getRange(1, 1, 1, expectedHeaders.length).setFontWeight('bold');
     sheet.setFrozenRows(1);
     SpreadsheetApp.flush();
     return sheet;
@@ -93,12 +116,24 @@ function ensureDopaPopAgeSheet_(ss) {
   const lastCol = Math.max(1, sheet.getLastColumn());
   const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
   if (!headers[0]) {
-    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setValues([DOPA_POP_AGE_HEADERS_]);
-    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setFontWeight('bold');
+    sheet.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
+    sheet.getRange(1, 1, 1, expectedHeaders.length).setFontWeight('bold');
     sheet.setFrozenRows(1);
     SpreadsheetApp.flush();
   }
   return sheet;
+}
+
+function ensureDopaPopAgeSheet_(ss) {
+  return ensureNamedSheet_(ss, 'DOPA_PopAge', DOPA_POP_AGE_HEADERS_);
+}
+
+function getSheetForTable_(ss, tableKey) {
+  if (tableKey === 'dopaPopAge') return ensureDopaPopAgeSheet_(ss);
+  if (tableKey === 'causeOfDeathGroups') return ensureNamedSheet_(ss, 'CauseOfDeath_Groups', CAUSE_OF_DEATH_GROUPS_HEADERS_);
+  if (tableKey === 'bodRegionWeights') return ensureNamedSheet_(ss, 'BOD_RegionWeights', BOD_REGION_WEIGHTS_HEADERS_);
+  if (tableKey === 'region2Benchmarks') return ensureNamedSheet_(ss, 'Region2_Benchmarks', REGION2_BENCHMARKS_HEADERS_);
+  return ss.getSheetByName(TABLE_MAP[tableKey]);
 }
 
 const VALID_ROLES = {
@@ -1124,6 +1159,9 @@ function doGet(e) {
           hdcKpis: sheetToObjects_(ss.getSheetByName('HDC_KPIs')),
           dopaPopulation: sheetToObjects_(ss.getSheetByName('DOPA_Population')),
           dopaPopAge: sheetToObjects_(ss.getSheetByName('DOPA_PopAge')),
+          causeOfDeathGroups: sheetToObjects_(ss.getSheetByName('CauseOfDeath_Groups')),
+          bodRegionWeights: sheetToObjects_(ss.getSheetByName('BOD_RegionWeights')),
+          region2Benchmarks: sheetToObjects_(ss.getSheetByName('Region2_Benchmarks')),
           customReports: sheetToObjects_(ss.getSheetByName('CustomReports')),
           syncLog: syncRows.slice(-80).reverse(),
           auditLog: auditRows.slice(-100).reverse(),
@@ -1385,7 +1423,7 @@ function doPost(e) {
       const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
       if (!record[keyField]) record[keyField] = tableKey + '-' + Date.now();
 
-      const sheet = tableKey === 'dopaPopAge' ? ensureDopaPopAgeSheet_(ss) : ss.getSheetByName(sheetName);
+      const sheet = getSheetForTable_(ss, tableKey);
       if (tableKey === 'healthFacilities') {
         ensureHealthFacilitiesColumns_(sheet);
         record.hcode9 = deriveHcode9_(record.hcode, record.facility_type, record.jurisdiction, record.hcode9);
@@ -1434,7 +1472,7 @@ function doPost(e) {
       const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
       if (!sheetName || !recordId) return jsonResponse_({ ok: false, error: 'Missing table or id' });
 
-      const sheet = tableKey === 'dopaPopAge' ? ensureDopaPopAgeSheet_(ss) : ss.getSheetByName(sheetName);
+      const sheet = getSheetForTable_(ss, tableKey);
       const values = sheet.getDataRange().getValues();
       const headers = values[0].map(function (h) { return String(h).trim(); });
       const idIdx = headers.indexOf(keyField);
@@ -1465,7 +1503,7 @@ function doPost(e) {
       if (!sheetName || !records.length) {
         return jsonResponse_({ ok: false, error: 'ไม่พบตารางเป้าหมายหรือข้อมูลนำเข้าว่างเปล่า' });
       }
-      const sheet = tableKey === 'dopaPopAge' ? ensureDopaPopAgeSheet_(ss) : ss.getSheetByName(sheetName);
+      const sheet = getSheetForTable_(ss, tableKey);
       if (tableKey === 'healthFacilities') ensureHealthFacilitiesColumns_(sheet);
       const values = sheet.getDataRange().getValues();
       const headers = values[0].map(function (h) { return String(h).trim(); });
