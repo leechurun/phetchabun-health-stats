@@ -2103,7 +2103,7 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
             <button type="button" class="btn btn-sm" id="pop-tgt-donut-png">PNG</button>
           </div>
           <div class="panel-body">
-            <div class="pop-chart-box" style="height:270px;">
+            <div class="pop-chart-box" style="height:340px;">
               <canvas id="pop-target-donut"></canvas>
             </div>
           </div>
@@ -2124,7 +2124,7 @@ export function createPopulationHub({ container, dialog, getState, onJumpToAdmin
             </div>
           </div>
           <div class="panel-body">
-            <div class="pop-chart-box" style="height:290px;">
+            <div class="pop-chart-box" style="height:340px;">
               <canvas id="pop-target-bar"></canvas>
             </div>
           </div>
