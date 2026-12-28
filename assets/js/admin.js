@@ -4,7 +4,7 @@
  * - superadmin / admin (ผู้ดูแลระบบ): Full access + User & Role Management + Apps Script Setup
  * - data_manager (ผู้จัดการข้อมูล): Data CRUD, Custom Reports, 6-Source Sync/CSV, Audit Log, Own Password
  */
-import { DEFAULT_CONFIG, DISTRICTS_PHETCHABUN } from './config.js';
+import { DEFAULT_CONFIG, DISTRICTS_PHETCHABUN, deriveHcode9 } from './config.js';
 import {
   getCustomApiUrl,
   hasBuiltinApiEndpoint,
@@ -44,9 +44,10 @@ function esc(v) {
 
 const ADMIN_SCHEMAS = {
   healthFacilities: {
-    label: '[กบรส. #3] ทะเบียนหน่วยบริการและเตียงผู้ป่วย',
+    label: '[กบรส. #3 / HCODE สธ.] ทะเบียนหน่วยบริการและเตียงผู้ป่วย',
     columns: [
       { key: 'hcode', label: 'รหัส 5 หลัก (HCODE)', type: 'text', required: true },
+      { key: 'hcode9', label: 'รหัส 9 หลักใหม่ (HCODE9 เช่น EA0010727)', type: 'text' },
       { key: 'name_th', label: 'ชื่อหน่วยบริการสุขภาพ', type: 'text', required: true },
       { key: 'facility_type', label: 'ประเภท (รพ.ทั่วไป/รพ.ชุมชน/รพ.สต./เอกชน)', type: 'text', required: true },
       { key: 'service_level', label: 'ระดับบริการ (S/M1/M2/F1-F3/ปฐมภูมิ)', type: 'text' },
@@ -60,7 +61,7 @@ const ADMIN_SCHEMAS = {
       { key: 'updated_year', label: 'ปี พ.ศ.', type: 'number' },
       { key: 'notes', label: 'หมายเหตุ', type: 'text', full: true },
     ],
-    listCols: ['hcode', 'name_th', 'facility_type', 'service_level', 'district_th', 'subdistrict_th', 'beds_framework', 'beds_actual'],
+    listCols: ['hcode', 'hcode9', 'name_th', 'facility_type', 'service_level', 'district_th', 'subdistrict_th', 'beds_framework', 'beds_actual'],
   },
   hdcKpis: {
     label: '[กลุ่มงานยุทธศาสตร์ #4 / OpenData #1] ข้อมูลสถานการณ์สุขภาพและตัวชี้วัด (ไม่รวมงบ/โครงการ)',
@@ -208,9 +209,9 @@ const ADMIN_SCHEMAS = {
 
 const CSV_TEMPLATES = {
   healthFacilities: {
-    name: 'template_facilities_phad.csv',
-    headers: ['id', 'hcode', 'name_th', 'facility_type', 'service_level', 'jurisdiction', 'district_code', 'district_th', 'subdistrict_th', 'beds_framework', 'beds_actual', 'status', 'updated_year', 'notes'],
-    sample: ['fac-6701-h1', '07751', 'รพ.สต.บ้านโตก', 'รพ.สต.', 'ปฐมภูมิ', 'อบจ.เพชรบูรณ์', '6701', 'อำเภอเมืองเพชรบูรณ์', 'บ้านโตก', '0', '0', 'เปิดบริการ', '2568', 'นำเข้าจาก กบรส.'],
+    name: 'template_facilities_hcode9.csv',
+    headers: ['id', 'hcode', 'hcode9', 'name_th', 'facility_type', 'service_level', 'jurisdiction', 'district_code', 'district_th', 'subdistrict_th', 'beds_framework', 'beds_actual', 'status', 'updated_year', 'notes'],
+    sample: ['fac-07751', '07751', 'GA0007751', 'รพ.สต.บ้านโตก', 'รพ.สต.', 'ปฐมภูมิ', 'อบจ.เพชรบูรณ์', '6701', 'อำเภอเมืองเพชรบูรณ์', 'บ้านโตก', '0', '0', 'เปิดบริการ', '2569', 'นำเข้าจาก HCODE สธ.'],
   },
   dopaPopulation: {
     name: 'template_dopa_population.csv',
@@ -731,9 +732,11 @@ export function createAdminController({ container, dialog, getState, reloadData,
         const bedsRaw = pick(obj, [/^beds_framework$/i, /^beds$/i, /เตียง/]).replace(/,/g, '');
         const status = pick(obj, [/^status$/i, /สถานะ/]) || 'เปิดบริการ';
 
+        const hcode9 = deriveHcode9(hc5, ftype, juris, hc9);
         mapped.push({
           id: `fac-${code}`,
           hcode: code,
+          hcode9,
           name_th: name,
           facility_type: ftype,
           service_level: level,
@@ -746,7 +749,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
           status,
           source_id: 'src-03',
           updated_year: 2569,
-          notes: hc9 && hc5 ? `นำเข้าจาก hcode.moph.go.th (รหัส 9 หลัก: ${hc9})` : 'นำเข้าจาก hcode.moph.go.th/dashboard/',
+          notes: 'นำเข้าจาก hcode.moph.go.th/dashboard/',
         });
       });
 
@@ -758,7 +761,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
     target.querySelector('#btn-hcode-preview-paste').addEventListener('click', () => {
       try {
         const records = parseHcodeSmartInput(target.querySelector('#hcode-smart-paste').value);
-        const sampleNames = records.slice(0, 3).map((r) => `${r.hcode} ${r.name_th}`).join(', ');
+        const sampleNames = records.slice(0, 3).map((r) => `${r.hcode}/${r.hcode9} ${r.name_th}`).join(', ');
         hcodePasteBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ตรวจพบ ${fmtInt(records.length)} หน่วยบริการ จ.เพชรบูรณ์ (ตัวอย่าง: ${esc(sampleNames)}${records.length > 3 ? ' ...' : ''})</span>`;
       } catch (err) {
         hcodePasteBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;

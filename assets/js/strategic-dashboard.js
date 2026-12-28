@@ -5,7 +5,7 @@
  * Elderly ADL (s_aged10), Top 10 Death & Morbidity (OPD/IPD), and 11-District Hotspot Matrix.
  * Strictly excludes budget (งบประมาณ) and projects (โครงการ).
  */
-import { DEFAULT_CONFIG } from './config.js';
+import { DEFAULT_CONFIG, formatHcode5, deriveHcode9 } from './config.js';
 import { computeT55, fmtInt, fmtDec, num } from './calculations.js';
 import { renderDataSourcesStrip } from './hdc-dopa.js';
 import { formatThaiDateTime, getThaiDateStr } from './time.js';
@@ -370,25 +370,30 @@ export function createStrategicDashboard({ container, getState, onJumpToView, on
     const deathTop10 = yrPack.causes?.DEATH || [];
     const morbTop10 = yrPack.causes?.[local.morbTab] || [];
 
-    // Health Facilities summary (HCODE / กบรส.) scoped to province or selected district
+    // Health Facilities & Public Health Offices summary (HCODE 5 & 9-digit / กบรส.) scoped to province or selected district
     const allFacilities = db.healthFacilities || [];
     const scopedFacilities =
       local.districtCode === 'ALL'
         ? allFacilities
         : allFacilities.filter((f) => String(f.district_code) === String(local.districtCode));
     const countType = (t) => scopedFacilities.filter((f) => f.facility_type === t).length;
+    const facSsj = countType('สำนักงานสาธารณสุขจังหวัด');
+    const facSso = countType('สำนักงานสาธารณสุขอำเภอ');
+    const facAdminOffices = facSsj + facSso;
     const facGeneral = countType('โรงพยาบาลทั่วไป');
     const facCommunity = countType('โรงพยาบาลชุมชน');
     const facMophHosp = facGeneral + facCommunity;
     const facRpst = countType('รพ.สต.');
-    const facCenter = countType('ศูนย์บริการสาธารณสุข');
+    const facSon = countType('สอน.');
+    const facSsch = countType('สสช.') + countType('ศูนย์บริการสาธารณสุข');
+    const facSschSon = facSsch + facSon;
     const facMil = countType('โรงพยาบาลกระทรวงอื่น');
     const facPrivate = countType('โรงพยาบาลเอกชน');
-    const facOther = scopedFacilities.length - facMophHosp - facRpst - facCenter;
+    const facOther = Math.max(0, scopedFacilities.length - facAdminOffices - facMophHosp - facRpst - facSschSon);
     const facBedsTotal = scopedFacilities.reduce((s, f) => s + (num(f.beds_framework) || 0), 0);
     const facRpstSubdistCovered = new Set(
       scopedFacilities
-        .filter((f) => f.facility_type === 'รพ.สต.')
+        .filter((f) => f.facility_type === 'รพ.สต.' || f.facility_type === 'สอน.')
         .map((f) => `${f.district_code}-${f.subdistrict_th}`)
         .filter((k) => !k.endsWith('-'))
     ).size;
@@ -419,7 +424,7 @@ export function createStrategicDashboard({ container, getState, onJumpToView, on
           <span class="strat-chip">ช่วงเวลาข้อมูล: ${esc(provAgg.data_as_of || formatThaiDateTime(sit.synced_at_th))}</span>
           <span class="strat-chip">DOPA (ปี ${local.fiscalYear}): <strong>${fmtInt(provAgg.pop_dopa)} คน</strong></span>
           <span class="strat-chip">HDC อาศัยจริง: <strong>${fmtInt(provAgg.pop_hdc)} คน</strong> (${hdcVsDopaPct}% ของ DOPA)</span>
-          <span class="strat-chip">หน่วยบริการ HCODE: <strong>${fmtInt(allFacilities.length)} แห่ง</strong></span>
+          <span class="strat-chip">หน่วยบริการ HCODE (รวม สสจ./สสอ.): <strong>${fmtInt(allFacilities.length)} แห่ง</strong></span>
           <span class="strat-chip ok">ภาระโรค Top 10 &amp; 11 อำเภอ: ซิงค์จาก PB-HSI แล้ว</span>
         </div>
 
@@ -487,54 +492,71 @@ export function createStrategicDashboard({ container, getState, onJumpToView, on
         </div>
       </section>
 
-      <!-- 2.5 การ์ดเครือข่ายหน่วยบริการสุขภาพ (HCODE สธ. & กบรส.) -->
-      <section class="demo-section" aria-label="สรุปเครือข่ายหน่วยบริการสุขภาพ">
+      <!-- 2.5 การ์ดเครือข่ายหน่วยบริการสุขภาพ & สสจ./สสอ. (HCODE สธ. 5 & 9 หลัก) -->
+      <section class="demo-section" aria-label="สรุปเครือข่ายหน่วยบริการสุขภาพและสำนักงานสาธารณสุข">
         <div class="demo-section-head">
           <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
             <h2 style="font-size:1.05rem;margin:0;">เครือข่ายหน่วยบริการสุขภาพ (${local.districtCode === 'ALL' ? 'ทั้งจังหวัด 11 อำเภอ' : esc(activeArea.district_th)})</h2>
-            <span class="pill-status info">ทะเบียน HCODE สธ. &amp; กบรส.</span>
+            <span class="pill-status info">รหัส 5 หลัก &amp; 9 หลักใหม่ (HCODE สธ.)</span>
           </div>
           <div class="toolbar-actions">
+            <select id="home-fac-drilldown" class="field-select home-fac-select" aria-label="เลือกสถานบริการเพื่อเจาะลึกข้อมูล">
+              <option value="">🔍 เจาะลึกสถานบริการ (${fmtInt(scopedFacilities.length)} แห่ง)...</option>
+              ${scopedFacilities
+                .map((f) => {
+                  const hc5 = formatHcode5(f.hcode);
+                  const hc9 = deriveHcode9(hc5, f.facility_type, f.jurisdiction, f.hcode9);
+                  return `<option value="${esc(hc5)}">${esc(hc9 || hc5)} — ${esc(f.name_th)}</option>`;
+                })
+                .join('')}
+            </select>
             <a href="${esc(hcodeUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">HCODE สธ. ↗</a>
-            <button type="button" class="btn btn-sm" data-fac-jump="all">ดูทะเบียนหน่วยบริการทั้งหมด →</button>
+            <button type="button" class="btn btn-sm" data-fac-jump="all">ดูทะเบียนทั้งหมด →</button>
           </div>
         </div>
 
-        <div class="demo-5-grid">
+        <div class="fac-6-grid">
           <button type="button" class="demo-card fac-card-btn hero-fac" data-fac-jump="all" title="คลิกเพื่อดูทะเบียนหน่วยบริการทั้งหมด">
             <div class="demo-card-top">
-              <span class="demo-badge hero">HCODE 5 หลัก</span>
-              <span style="font-size:0.74rem;opacity:0.85;">ดูทั้งหมด →</span>
+              <span class="demo-badge hero">HCODE 5 &amp; 9 หลัก</span>
+              <span style="font-size:0.72rem;opacity:0.85;">ทั้งหมด →</span>
             </div>
-            <div class="demo-card-label">หน่วยบริการทั้งหมด</div>
+            <div class="demo-card-label">หน่วยบริการ &amp; สสจ./สสอ.</div>
             <div class="demo-card-val">${fmtInt(scopedFacilities.length)} <span>แห่ง</span></div>
-            <div class="demo-pill hero">เตียงตามกรอบ ${fmtInt(facBedsTotal)} เตียง</div>
+            <div class="demo-pill hero">เตียงกรอบ ${fmtInt(facBedsTotal)} เตียง</div>
+          </button>
+
+          <button type="button" class="demo-card fac-card-btn" data-fac-jump="${facSso > 0 ? 'สำนักงานสาธารณสุขอำเภอ' : 'สำนักงานสาธารณสุขจังหวัด'}" title="คลิกเพื่อดู สสจ. และ สสอ.">
+            <div class="demo-card-top"><span class="demo-badge slate">AA / BA · บริหาร</span></div>
+            <div class="demo-card-label">สสจ. / สสอ.</div>
+            <div class="demo-card-val" style="color:#264253;">${fmtInt(facAdminOffices)} <span>แห่ง</span></div>
+            <div class="demo-pill slate">สสจ. ${fmtInt(facSsj)} · สสอ. ${fmtInt(facSso)}</div>
           </button>
 
           <button type="button" class="demo-card fac-card-btn" data-fac-jump="${facGeneral > 0 && facCommunity === 0 ? 'โรงพยาบาลทั่วไป' : facCommunity > 0 && facGeneral === 0 ? 'โรงพยาบาลชุมชน' : 'โรงพยาบาลทั่วไป'}" title="คลิกเพื่อดูโรงพยาบาลสังกัดกระทรวงสาธารณสุข">
-            <div class="demo-card-top"><span class="demo-badge blue">รพท. / รพช.</span></div>
+            <div class="demo-card-top"><span class="demo-badge blue">EA · รพท./รพช.</span></div>
             <div class="demo-card-label">โรงพยาบาลรัฐ (สธ.)</div>
             <div class="demo-card-val" style="color:#0B5587;">${fmtInt(facMophHosp)} <span>แห่ง</span></div>
             <div class="demo-pill blue">รพท. ${fmtInt(facGeneral)} · รพช. ${fmtInt(facCommunity)}</div>
           </button>
 
           <button type="button" class="demo-card fac-card-btn" data-fac-jump="รพ.สต." title="คลิกเพื่อดูรายชื่อ รพ.สต.">
-            <div class="demo-card-top"><span class="demo-badge teal">ปฐมภูมิ (รพ.สต.)</span></div>
-            <div class="demo-card-label">รพ.ส่งเสริมสุขภาพตำบล</div>
+            <div class="demo-card-top"><span class="demo-badge teal">GA · ปฐมภูมิ</span></div>
+            <div class="demo-card-label">รพ.สต.</div>
             <div class="demo-card-val" style="color:#0B5D4B;">${fmtInt(facRpst)} <span>แห่ง</span></div>
-            <div class="demo-pill teal">${facRpst > 0 ? `ครอบคลุม ${fmtInt(facRpstSubdistCovered)} ตำบล` : 'รอซิงค์ HCODE ในระบบหลังบ้าน'}</div>
+            <div class="demo-pill teal">${facRpst > 0 ? `ครอบคลุม ${fmtInt(facRpstSubdistCovered)} ตำบล` : 'รอซิงค์ HCODE'}</div>
           </button>
 
-          <button type="button" class="demo-card fac-card-btn" data-fac-jump="ศูนย์บริการสาธารณสุข" title="คลิกเพื่อดูศูนย์บริการสาธารณสุข / สสช.">
-            <div class="demo-card-top"><span class="demo-badge amber">ศบส. / สสช.</span></div>
-            <div class="demo-card-label">ศูนย์บริการสาธารณสุข</div>
-            <div class="demo-card-val" style="color:#9A5B06;">${fmtInt(facCenter)} <span>แห่ง</span></div>
-            <div class="demo-pill amber">เครือข่ายชุมชน / เขตเมือง</div>
+          <button type="button" class="demo-card fac-card-btn" data-fac-jump="${facSsch > 0 ? 'สสช.' : 'สอน.'}" title="คลิกเพื่อดู สสช. และ สอน.">
+            <div class="demo-card-top"><span class="demo-badge amber">GA · สสช./สอน.</span></div>
+            <div class="demo-card-label">สสช. &amp; สอน.</div>
+            <div class="demo-card-val" style="color:#9A5B06;">${fmtInt(facSschSon)} <span>แห่ง</span></div>
+            <div class="demo-pill amber">สสช. ${fmtInt(facSsch)} · สอน. ${fmtInt(facSon)}</div>
           </button>
 
           <button type="button" class="demo-card fac-card-btn" data-fac-jump="${facPrivate > 0 ? 'โรงพยาบาลเอกชน' : 'โรงพยาบาลกระทรวงอื่น'}" title="คลิกเพื่อดูโรงพยาบาลกระทรวงอื่นและเอกชน">
-            <div class="demo-card-top"><span class="demo-badge purple">ทหาร / เอกชน</span></div>
-            <div class="demo-card-label">รพ.กระทรวงอื่น &amp; เอกชน</div>
+            <div class="demo-card-top"><span class="demo-badge purple">FA / HA · นอก สธ.</span></div>
+            <div class="demo-card-label">รพ.ทหาร &amp; เอกชน</div>
             <div class="demo-card-val" style="color:#5B2C83;">${fmtInt(facOther)} <span>แห่ง</span></div>
             <div class="demo-pill purple">ทบ. ${fmtInt(facMil)} · เอกชน ${fmtInt(facPrivate)}</div>
           </button>
@@ -834,6 +856,21 @@ export function createStrategicDashboard({ container, getState, onJumpToView, on
     container.querySelector('#btn-export-json')?.addEventListener('click', () => onExportJson?.());
     container.querySelector('#btn-print-report')?.addEventListener('click', () => window.print());
     container.querySelector('#btn-jump-keystats')?.addEventListener('click', () => onJumpToView?.('tables'));
+    container.querySelector('#home-fac-drilldown')?.addEventListener('change', (e) => {
+      const selectedHcode = e.target.value;
+      if (!selectedHcode) return;
+      if (onJumpToArea) {
+        onJumpToArea({
+          districtCode: local.districtCode === 'ALL' ? 'all' : local.districtCode,
+          facilityType: 'all',
+          selectedHcode,
+          activeTab: 'facilities',
+        });
+      } else {
+        onJumpToView?.('area');
+      }
+    });
+
     container.querySelectorAll('[data-fac-jump]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const facilityType = btn.dataset.facJump || 'all';

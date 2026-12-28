@@ -628,25 +628,80 @@ function syncDopaPopulation_(ss, yearBe, monthNum, includeSubdistricts, dryRun) 
 function mapFacilityTypeFromHcode_(rawType, nameTh) {
   const t = String(rawType || '').trim();
   const n = String(nameTh || '').trim();
+  if (t.indexOf('สาธารณสุขจังหวัด') !== -1 || n.indexOf('สำนักงานสาธารณสุขจังหวัด') !== -1) {
+    return { facility_type: 'สำนักงานสาธารณสุขจังหวัด', service_level: 'สสจ.', jurisdiction: 'กระทรวงสาธารณสุข' };
+  }
+  if (t.indexOf('สาธารณสุขอำเภอ') !== -1 || n.indexOf('สำนักงานสาธารณสุขอำเภอ') !== -1) {
+    return { facility_type: 'สำนักงานสาธารณสุขอำเภอ', service_level: 'สสอ.', jurisdiction: 'กระทรวงสาธารณสุข' };
+  }
   if (t === 'รพท.' || n.indexOf('โรงพยาบาลเพชรบูรณ์') !== -1 || n.indexOf('โรงพยาบาลหล่มสัก') !== -1 || n.indexOf('โรงพยาบาลวิเชียรบุรี') !== -1) {
     return { facility_type: 'โรงพยาบาลทั่วไป', service_level: n.indexOf('เพชรบูรณ์') !== -1 ? 'S' : 'M1', jurisdiction: 'กระทรวงสาธารณสุข' };
   }
   if (t === 'รพช.' || (n.indexOf('โรงพยาบาล') === 0 && n.indexOf('ส่งเสริมสุขภาพตำบล') === -1 && n.indexOf('ค่าย') === -1)) {
     return { facility_type: 'โรงพยาบาลชุมชน', service_level: 'F2', jurisdiction: 'กระทรวงสาธารณสุข' };
   }
+  if (t === 'สอน.' || n.indexOf('สถานีอนามัยเฉลิมพระเกียรติ') !== -1) {
+    return { facility_type: 'สอน.', service_level: 'สอน.', jurisdiction: 'อบจ.เพชรบูรณ์ / สธ.' };
+  }
+  if (t === 'สสช.' || n.indexOf('สถานบริการสาธารณสุขชุมชน') !== -1) {
+    return { facility_type: 'สสช.', service_level: 'สสช.', jurisdiction: 'กระทรวงสาธารณสุข / อปท.' };
+  }
   if (t === 'รพ.สต.' || n.indexOf('ส่งเสริมสุขภาพตำบล') !== -1 || n.indexOf('รพ.สต.') !== -1) {
     return { facility_type: 'รพ.สต.', service_level: 'ปฐมภูมิ', jurisdiction: 'อบจ.เพชรบูรณ์ / สธ.' };
   }
-  if (t === 'สสช.' || n.indexOf('สถานบริการสาธารณสุขชุมชน') !== -1 || n.indexOf('ศูนย์สุขภาพชุมชน') !== -1) {
+  if (n.indexOf('ศูนย์สุขภาพชุมชน') !== -1 || n.indexOf('ศูนย์บริการสาธารณสุข') !== -1) {
     return { facility_type: 'ศูนย์บริการสาธารณสุข', service_level: 'ปฐมภูมิ', jurisdiction: 'กระทรวงสาธารณสุข / อปท.' };
   }
   return { facility_type: t || 'หน่วยบริการสุขภาพ', service_level: 'ปฐมภูมิ', jurisdiction: 'กระทรวงสาธารณสุข' };
 }
 
+function padHcode5_(hcode) {
+  const raw = String(hcode || '').trim();
+  if (/^\d{1,5}$/.test(raw)) return ('00000' + raw).slice(-5);
+  return raw;
+}
+
+function deriveHcode9_(hcode5, facilityType, jurisdiction, explicitHcode9) {
+  const explicit = String(explicitHcode9 || '').trim().toUpperCase();
+  if (/^[A-Z]{2}\d{7}$/.test(explicit)) return explicit;
+  const raw5 = padHcode5_(hcode5);
+  if (/^[A-Z]{2}\d{7}$/.test(raw5.toUpperCase())) return raw5.toUpperCase();
+  if (!/^\d{5}$/.test(raw5)) return explicit || '';
+
+  const ft = String(facilityType || '');
+  const jr = String(jurisdiction || '');
+  let prefix = 'G';
+  if (ft.indexOf('สาธารณสุขจังหวัด') !== -1 || ft.indexOf('สสจ') !== -1) prefix = 'A';
+  else if (ft.indexOf('สาธารณสุขอำเภอ') !== -1 || ft.indexOf('สสอ') !== -1) prefix = 'B';
+  else if (ft.indexOf('คลินิก') !== -1) prefix = 'C';
+  else if (ft.indexOf('เอกชน') !== -1 || jr.indexOf('เอกชน') !== -1) prefix = 'H';
+  else if (ft.indexOf('กระทรวงอื่น') !== -1 || jr.indexOf('กลาโหม') !== -1 || jr.indexOf('มหาดไทย') !== -1) prefix = 'F';
+  else if (ft.indexOf('โรงพยาบาลทั่วไป') !== -1 || ft.indexOf('โรงพยาบาลชุมชน') !== -1 || ft.indexOf('โรงพยาบาลศูนย์') !== -1 || ft.indexOf('รพท') !== -1 || ft.indexOf('รพช') !== -1 || ft.indexOf('รพศ') !== -1) prefix = 'E';
+  else if (ft.indexOf('รพ.สต') !== -1 || ft.indexOf('สอน.') !== -1 || ft.indexOf('สถานีอนามัยเฉลิมพระเกียรติ') !== -1 || ft.indexOf('ศูนย์บริการสาธารณสุข') !== -1 || ft.indexOf('สสช') !== -1 || ft.indexOf('ปฐมภูมิ') !== -1) prefix = 'G';
+  else if (ft.indexOf('ศูนย์วิชาการ') !== -1) prefix = 'I';
+  return prefix + 'A00' + raw5;
+}
+
+function ensureHealthFacilitiesColumns_(sheet) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function (h) { return String(h).trim(); });
+  if (headers.indexOf('hcode9') === -1) {
+    const hcodePos = headers.indexOf('hcode');
+    if (hcodePos >= 0) {
+      sheet.insertColumnAfter(hcodePos + 1);
+      sheet.getRange(1, hcodePos + 2).setValue('hcode9');
+      headers.splice(hcodePos + 1, 0, 'hcode9');
+    } else {
+      sheet.getRange(1, headers.length + 1).setValue('hcode9');
+      headers.push('hcode9');
+    }
+  }
+  return headers;
+}
+
 function normalizeHcodeJsonRow_(r) {
   const hcode5 = String(r.hcode || r.hospcode || r.code5 || r.hcode5 || r.unit_id || r.code || '').trim();
-  const hcode9 = String(r.hcode9 || r.code9 || r.new_code || r.hcode_9 || '').trim();
-  const code = hcode5 || hcode9;
+  const hcode9Raw = String(r.hcode9 || r.code9 || r.new_code || r.hcode_9 || '').trim().toUpperCase();
+  const code = hcode5 || hcode9Raw;
   const name = String(r.name_th || r.name || r.hname || r.hospname || r.unit_name || r.org_name || '').trim();
   if (!code || !name) return null;
 
@@ -665,14 +720,18 @@ function normalizeHcodeJsonRow_(r) {
   const distTh = PHETCHABUN_DISTRICTS_[dCode] || String(r.district_th || r.amphur || r.district || '').trim();
   const subTh = String(r.subdistrict_th || r.tambon || r.subdistrict || '').replace(/^ตำบล/, '').trim();
   const mapped = mapFacilityTypeFromHcode_(r.facility_type || r.unit_type || r.type || r.hostype, name);
+  const fType = String(r.facility_type || mapped.facility_type);
+  const juris = String(r.jurisdiction || r.affiliation || r.ministry || mapped.jurisdiction);
+  const hcode9 = deriveHcode9_(hcode5, fType, juris, hcode9Raw);
   const beds = r.beds_framework !== undefined && r.beds_framework !== '' ? Number(r.beds_framework) : (r.beds !== undefined && r.beds !== '' ? Number(r.beds) : '');
 
   return {
     hcode: code,
+    hcode9: hcode9,
     name_th: name,
-    facility_type: String(r.facility_type || mapped.facility_type),
+    facility_type: fType,
     service_level: String(r.service_level || r.level || mapped.service_level),
-    jurisdiction: String(r.jurisdiction || r.affiliation || r.ministry || mapped.jurisdiction),
+    jurisdiction: juris,
     district_code: dCode,
     district_th: distTh,
     subdistrict_th: subTh,
@@ -681,7 +740,7 @@ function normalizeHcodeJsonRow_(r) {
     status: String(r.status || 'เปิดบริการ'),
     source_id: 'src-03',
     updated_year: Number(r.updated_year || 2569),
-    notes: hcode9 && hcode5 ? ('รหัส 9 หลัก HCODE: ' + hcode9) : String(r.notes || 'นำเข้าจากระบบ HCODE สธ.'),
+    notes: String(r.notes || 'นำเข้าจากระบบ HCODE สธ.'),
   };
 }
 
@@ -689,7 +748,7 @@ function normalizeHcodeJsonRow_(r) {
  * Sync HealthFacilities from either:
  * - mode='pbhsi': 174 official Phetchabun HCODE units (DIM_HEALTH_UNIT + DIM_SUBDISTRICT)
  * - mode='url': Direct JSON API endpoint from hcode.moph.go.th (with optional API token)
- * Preserves existing bed counts and service levels for matched hospitals!
+ * Preserves existing bed counts, service levels, and explicit 9-digit HCODEs for matched facilities!
  */
 function syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun) {
   let incoming = [];
@@ -738,8 +797,10 @@ function syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun) {
       const sub = subMap[String(u.subdistrict_id || '').trim()] || {};
       const dCode = String(sub.district_id || String(u.subdistrict_id || '').slice(0, 4)).trim();
       const mapped = mapFacilityTypeFromHcode_(u.unit_type, u.unit_name);
+      const hc5 = String(u.unit_id || '').trim();
       incoming.push({
-        hcode: String(u.unit_id || '').trim(),
+        hcode: hc5,
+        hcode9: deriveHcode9_(hc5, mapped.facility_type, mapped.jurisdiction, u.hcode9 || u.code9),
         name_th: String(u.unit_name || '').trim(),
         facility_type: mapped.facility_type,
         service_level: mapped.service_level,
@@ -767,8 +828,8 @@ function syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun) {
   }
 
   const sheet = ss.getSheetByName('HealthFacilities');
+  const headers = ensureHealthFacilitiesColumns_(sheet);
   const values = sheet.getDataRange().getValues();
-  const headers = values[0].map(function (h) { return String(h).trim(); });
   const hcodeIdx = headers.indexOf('hcode');
   const nameIdx = headers.indexOf('name_th');
 
@@ -838,6 +899,7 @@ function syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun) {
       const keepRoyalName = String(match.obj.name_th || '').indexOf('สมเด็จพระยุพราช') !== -1 && rec.name_th.indexOf('สมเด็จพระยุพราช') === -1;
       const merged = Object.assign({}, match.obj, rec, {
         id: match.obj.id || ('fac-' + rec.hcode),
+        hcode9: (mode === 'url' && rec.hcode9) ? rec.hcode9 : (match.obj.hcode9 || rec.hcode9),
         name_th: keepRoyalName ? match.obj.name_th : rec.name_th,
         beds_framework: rec.beds_framework !== '' ? rec.beds_framework : match.obj.beds_framework,
         beds_actual: rec.beds_actual !== '' ? rec.beds_actual : match.obj.beds_actual,
@@ -1166,6 +1228,10 @@ function doPost(e) {
       if (!record[keyField]) record[keyField] = tableKey + '-' + Date.now();
 
       const sheet = ss.getSheetByName(sheetName);
+      if (tableKey === 'healthFacilities') {
+        ensureHealthFacilitiesColumns_(sheet);
+        record.hcode9 = deriveHcode9_(record.hcode, record.facility_type, record.jurisdiction, record.hcode9);
+      }
       const values = sheet.getDataRange().getValues();
       const headers = values[0].map(function (h) { return String(h).trim(); });
       const idIdx = headers.indexOf(keyField);
@@ -1242,6 +1308,7 @@ function doPost(e) {
         return jsonResponse_({ ok: false, error: 'ไม่พบตารางเป้าหมายหรือข้อมูลนำเข้าว่างเปล่า' });
       }
       const sheet = ss.getSheetByName(sheetName);
+      if (tableKey === 'healthFacilities') ensureHealthFacilitiesColumns_(sheet);
       const values = sheet.getDataRange().getValues();
       const headers = values[0].map(function (h) { return String(h).trim(); });
       const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
@@ -1255,6 +1322,9 @@ function doPost(e) {
       let updatedCount = 0;
       records.forEach(function (rec, idx) {
         if (!rec[keyField]) rec[keyField] = tableKey + '-imp-' + Date.now() + '-' + idx;
+        if (tableKey === 'healthFacilities') {
+          rec.hcode9 = deriveHcode9_(rec.hcode, rec.facility_type, rec.jurisdiction, rec.hcode9);
+        }
         const rowArr = headers.map(function (h) {
           const v = rec[h];
           if (v === undefined || v === null) return '';

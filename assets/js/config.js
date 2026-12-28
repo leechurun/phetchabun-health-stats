@@ -16,6 +16,7 @@ export const DEFAULT_CONFIG = {
   GITHUB_REPO_URL: 'https://github.com/leechurun/phetchabun-health-stats',
   STRATEGIC_PORTAL_URL: 'https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec',
   HCODE_DASHBOARD_URL: 'https://hcode.moph.go.th/dashboard/',
+  HCODE_CODE_SEARCH_URL: 'https://hcode.moph.go.th/code/',
 
   AGENCY_TH: 'สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์',
   AGENCY_EN: 'Phetchabun Provincial Public Health Office',
@@ -30,7 +31,7 @@ export const DEFAULT_CONFIG = {
 
   STORAGE_KEYS: {
     API_URL: 'pbh_stats_apps_script_url',
-    LOCAL_DB: 'pbh_stats_local_db_v6',
+    LOCAL_DB: 'pbh_stats_local_db_v7',
     LOCAL_USERS: 'pbh_stats_local_users_v1',
     SESSION: 'pbh_stats_admin_session',
     LANG: 'pbh_stats_lang_mode',
@@ -137,3 +138,68 @@ export const DISTRICTS_PHETCHABUN = [
   { code: '6710', th: 'อำเภอวังโป่ง', en: 'Wang Pong District' },
   { code: '6711', th: 'อำเภอเขาค้อ', en: 'Khao Kho District' },
 ];
+
+/**
+ * Official MOPH New 9-Digit Health Facility Code (รหัสหน่วยงานบริการสุขภาพ 9 หลักรูปแบบใหม่ ปีงบประมาณ พ.ศ. 2568)
+ * Ref: กองยุทธศาสตร์และแผนงาน สป.สธ. (สธ 0209.12/35777, มีผลบังคับใช้ 1 เม.ย. 2568)
+ * Format for facilities with legacy 5-digit HCODE: [Group A-Z][Cycle A-Z]00[5-digit HCODE]
+ */
+export const HCODE9_GROUPS = {
+  A: 'สำนักงานสาธารณสุขจังหวัด (สสจ.)',
+  B: 'สำนักงานสาธารณสุขอำเภอ (สสอ.)',
+  C: 'คลินิกเอกชน',
+  D: 'ร้านขายยา',
+  E: 'โรงพยาบาลของรัฐ สังกัดกระทรวงสาธารณสุข (รพศ./รพท./รพช.)',
+  F: 'โรงพยาบาลของรัฐอื่น นอกสังกัดกระทรวงสาธารณสุข',
+  G: 'หน่วยบริการปฐมภูมิ (รพ.สต./สสช./ศสช./ศบส./PCU)',
+  H: 'โรงพยาบาลเอกชน',
+  I: 'ศูนย์วิชาการ',
+  Z: 'หน่วยงานบริการสุขภาพอื่น ๆ',
+};
+
+export function formatHcode5(hcode) {
+  const raw = String(hcode ?? '').trim();
+  if (/^\d{1,5}$/.test(raw)) return raw.padStart(5, '0');
+  return raw;
+}
+
+export function deriveHcode9(hcode5, facilityType = '', jurisdiction = '', explicitHcode9 = '') {
+  const explicit = String(explicitHcode9 || '').trim().toUpperCase();
+  if (/^[A-Z]{2}\d{7}$/.test(explicit)) return explicit;
+  const raw5 = formatHcode5(hcode5);
+  if (/^[A-Z]{2}\d{7}$/.test(raw5.toUpperCase())) return raw5.toUpperCase();
+  if (!/^\d{5}$/.test(raw5)) return explicit || '';
+
+  const ft = String(facilityType || '');
+  const jr = String(jurisdiction || '');
+  let prefix = 'G';
+  if (ft.includes('สาธารณสุขจังหวัด') || ft.includes('สสจ')) prefix = 'A';
+  else if (ft.includes('สาธารณสุขอำเภอ') || ft.includes('สสอ')) prefix = 'B';
+  else if (ft.includes('คลินิก')) prefix = 'C';
+  else if (ft.includes('เอกชน') || jr.includes('เอกชน')) prefix = 'H';
+  else if (ft.includes('กระทรวงอื่น') || jr.includes('กลาโหม') || jr.includes('มหาดไทย')) prefix = 'F';
+  else if (ft.includes('โรงพยาบาลทั่วไป') || ft.includes('โรงพยาบาลชุมชน') || ft.includes('โรงพยาบาลศูนย์') || ft.includes('รพท') || ft.includes('รพช') || ft.includes('รพศ')) prefix = 'E';
+  else if (ft.includes('รพ.สต') || ft.includes('สอน.') || ft.includes('สถานีอนามัยเฉลิมพระเกียรติ') || ft.includes('ศูนย์บริการสาธารณสุข') || ft.includes('สสช') || ft.includes('ปฐมภูมิ')) prefix = 'G';
+  else if (ft.includes('ศูนย์วิชาการ')) prefix = 'I';
+  return `${prefix}A00${raw5}`;
+}
+
+export function describeHcode9(hcode9, hcode5 = '') {
+  const code = String(hcode9 || '').trim().toUpperCase();
+  const c5 = formatHcode5(hcode5);
+  const old9 = /^\d{5}$/.test(c5) ? `00${c5}00` : '';
+  if (!/^[A-Z]{2}\d{7}$/.test(code)) {
+    return { valid: false, code, prefix: '', cycle: '', groupLabel: 'รหัส 9 หลักใหม่ (รอกำหนด)', old9 };
+  }
+  const prefix = code[0];
+  const cycle = code[1];
+  return {
+    valid: true,
+    code,
+    prefix,
+    cycle,
+    groupLabel: HCODE9_GROUPS[prefix] || HCODE9_GROUPS.Z,
+    old9,
+  };
+}
+
