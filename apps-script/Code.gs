@@ -26,7 +26,6 @@ const SESSION_TTL_SECONDS = 21600; // 6 hours
 const MOPH_OPENDATA_ENDPOINT = 'https://opendata.moph.go.th/api/report_data';
 const PBHSI_API_URL = 'https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec?api=getData';
 const HCODE_DASHBOARD_URL = 'https://hcode.moph.go.th/dashboard/';
-const DOCTOR_ASSIST_DASHBOARD_URL = 'https://doctor-assist.moph.go.th/dashboard/health-check';
 
 const PHETCHABUN_DISTRICTS_ = {
   '6701': 'อำเภอเมืองเพชรบูรณ์',
@@ -928,228 +927,8 @@ function syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun) {
   return { mode: mode || 'pbhsi', source: sourceLabel, matchedCount: incoming.length, inserted: toAppend.length, updated: updatedCount };
 }
 
-/* ==================== DOCTOR-ASSIST REGISTRATION PROXY & SNAPSHOT ==================== */
-
-function isAllowedRegistrationHost_(urlStr) {
-  const s = String(urlStr || '').trim();
-  return /^https:\/\/([a-z0-9-]+\.)*moph\.go\.th(\/|$|\?)/i.test(s) ||
-    /^https:\/\/script\.google\.com\/macros\/s\//i.test(s);
-}
-
-function ensureRegistrationSheet_(ss) {
-  let sheet = ss.getSheetByName('HealthCheck_Registration');
-  if (!sheet) {
-    sheet = ss.insertSheet('HealthCheck_Registration');
-    sheet.getRange(1, 1, 1, 6).setValues([[
-      'id', 'updated_at', 'source_url', 'province_code', 'total_registered', 'snapshot_json'
-    ]]);
-    sheet.setFrozenRows(1);
-    SpreadsheetApp.flush();
-  }
-  return sheet;
-}
-
-function readLatestRegistrationSnapshot_(ss) {
-  const sheet = ss.getSheetByName('HealthCheck_Registration');
-  if (!sheet || sheet.getLastRow() < 2) return null;
-  const rows = sheetToObjects_(sheet);
-  if (!rows.length) return null;
-  const latest = rows[rows.length - 1];
-  let parsed = null;
-  try {
-    parsed = latest.snapshot_json ? JSON.parse(String(latest.snapshot_json)) : null;
-  } catch (e) {}
-  return {
-    updatedAt: latest.updated_at || '',
-    sourceUrl: latest.source_url || DOCTOR_ASSIST_DASHBOARD_URL,
-    provinceCode: String(latest.province_code || PROVINCE_CODE),
-    totalRegistered: Number(latest.total_registered || 0),
-    snapshot: parsed,
-  };
-}
-
-function extractEmbeddedJsonFromHtml_(html, baseUrl) {
-  const text = String(html || '');
-  const extracted = [];
-  const discoveredEndpoints = [];
-
-  // 1) Next.js __NEXT_DATA__
-  const nextMatch = text.match(/<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
-  if (nextMatch && nextMatch[1]) {
-    try { extracted.push({ kind: '__NEXT_DATA__', data: JSON.parse(nextMatch[1]) }); } catch (e) {}
-  }
-
-  // 2) Generic <script type="application/json">
-  const appJsonRe = /<script[^>]+type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let m;
-  while ((m = appJsonRe.exec(text)) !== null) {
-    if (m[1] && m[1].length < 500000) {
-      try { extracted.push({ kind: 'application/json', data: JSON.parse(m[1]) }); } catch (e) {}
-    }
-  }
-
-  // 3) Discover candidate API URLs referenced in HTML/inline scripts
-  const urlRe = /(https:\/\/[a-z0-9.-]*moph\.go\.th\/[^\s"'<>\\)]*(?:api|dashboard|health-check|register|registration|summary|stats)[^\s"'<>\\)]*)/gi;
-  while ((m = urlRe.exec(text)) !== null) {
-    if (discoveredEndpoints.indexOf(m[1]) === -1 && discoveredEndpoints.length < 20) {
-      discoveredEndpoints.push(m[1]);
-    }
-  }
-  const relApiRe = /["'](\/api\/[a-zA-Z0-9_\-\/?=&.%]+)["']/g;
-  while ((m = relApiRe.exec(text)) !== null) {
-    const full = 'https://doctor-assist.moph.go.th' + m[1];
-    if (discoveredEndpoints.indexOf(full) === -1 && discoveredEndpoints.length < 20) {
-      discoveredEndpoints.push(full);
-    }
-  }
-
-  return { extracted: extracted, discoveredEndpoints: discoveredEndpoints };
-}
-
-function fetchDoctorAssistRegistration_(ss, opts) {
-  const cfg = getConfigMap_(ss);
-  const targetUrl = String((opts && opts.url) || cfg.registrationApiUrl || DOCTOR_ASSIST_DASHBOARD_URL).trim();
-  const method = String((opts && opts.method) || 'GET').toUpperCase() === 'POST' ? 'post' : 'get';
-  const nocache = Boolean(opts && opts.nocache);
-  const savedSnapshot = readLatestRegistrationSnapshot_(ss);
-
-  if (!isAllowedRegistrationHost_(targetUrl)) {
-    return {
-      ok: false,
-      error: 'อนุญาตเฉพาะโดเมน *.moph.go.th หรือ script.google.com เท่านั้น',
-      savedSnapshot: savedSnapshot,
-    };
-  }
-
-  const cacheKey = 'reg_live:' + sha256Hex_(method + ':' + targetUrl).slice(0, 24);
-  if (!nocache) {
-    try {
-      const cached = CacheService.getScriptCache().get(cacheKey);
-      if (cached) {
-        const parsedCache = JSON.parse(cached);
-        parsedCache.fromCache = true;
-        parsedCache.savedSnapshot = savedSnapshot;
-        return parsedCache;
-      }
-    } catch (e) {}
-  }
-
-  try {
-    const fetchOpts = {
-      method: method,
-      muteHttpExceptions: true,
-      followRedirects: true,
-      headers: {
-        'Accept': 'application/json, text/html;q=0.9, */*;q=0.8',
-        'User-Agent': 'PHIC-Phetchabun-Dashboard/1.0 (+https://leechurun.github.io/phetchabun-health-stats/)',
-      },
-    };
-    if (method === 'post' && opts && opts.payload) {
-      fetchOpts.contentType = 'application/json';
-      fetchOpts.payload = typeof opts.payload === 'string' ? opts.payload : JSON.stringify(opts.payload);
-    }
-
-    const resp = UrlFetchApp.fetch(targetUrl, fetchOpts);
-    const statusCode = resp.getResponseCode();
-    const headers = resp.getAllHeaders() || {};
-    const contentType = String(headers['Content-Type'] || headers['content-type'] || '');
-    const rawText = resp.getContentText('UTF-8') || '';
-
-    let payloadType = 'text';
-    let payload = null;
-    let discoveredEndpoints = [];
-
-    const trimmed = rawText.trim();
-    if (contentType.indexOf('json') !== -1 || trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      try {
-        payload = JSON.parse(trimmed);
-        payloadType = 'json';
-      } catch (e) {}
-    }
-
-    if (payloadType !== 'json' && (contentType.indexOf('html') !== -1 || trimmed.startsWith('<'))) {
-      payloadType = 'html';
-      const parsedHtml = extractEmbeddedJsonFromHtml_(rawText, targetUrl);
-      discoveredEndpoints = parsedHtml.discoveredEndpoints;
-      if (parsedHtml.extracted.length) {
-        payload = parsedHtml.extracted;
-        payloadType = 'html_embedded_json';
-      }
-    }
-
-    const result = {
-      ok: true,
-      sourceUrl: targetUrl,
-      statusCode: statusCode,
-      contentType: contentType,
-      payloadType: payloadType,
-      payload: payload,
-      discoveredEndpoints: discoveredEndpoints,
-      fetchedAt: nowThaiIso_(),
-      fromCache: false,
-      savedSnapshot: savedSnapshot,
-    };
-
-    try {
-      const serialized = JSON.stringify(result);
-      if (serialized.length < 90000) {
-        CacheService.getScriptCache().put(cacheKey, serialized, 60);
-      }
-    } catch (e) {}
-
-    return result;
-  } catch (err) {
-    return {
-      ok: true,
-      fetchError: String(err && err.message ? err.message : err),
-      sourceUrl: targetUrl,
-      payloadType: 'error',
-      payload: null,
-      discoveredEndpoints: [],
-      fetchedAt: nowThaiIso_(),
-      savedSnapshot: savedSnapshot,
-    };
-  }
-}
-
 /**
- * Optional scheduled auto-sync trigger (every 15 minutes) for Registration Dashboard
- */
-function setupRegistrationAutoSyncTrigger() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'runScheduledRegistrationSync') {
-      ScriptApp.deleteTrigger(t);
-    }
-  });
-  ScriptApp.newTrigger('runScheduledRegistrationSync')
-    .timeBased()
-    .everyMinutes(15)
-    .create();
-}
-
-function runScheduledRegistrationSync() {
-  const ss = getSpreadsheet_();
-  const res = fetchDoctorAssistRegistration_(ss, { nocache: true });
-  if (res && res.ok && res.payload) {
-    const sheet = ensureRegistrationSheet_(ss);
-    const serialized = JSON.stringify(res.payload);
-    if (serialized.length < 48000) {
-      sheet.appendRow([
-        'reg-' + Date.now(),
-        nowThaiIso_(),
-        res.sourceUrl,
-        PROVINCE_CODE,
-        '',
-        serialized,
-      ]);
-      setConfigValue_(ss, 'registrationLastSync', nowThaiDisplay_() + ' น. (ICT)');
-      SpreadsheetApp.flush();
-    }
-  }
-}
-
-/**
- * HTTP GET handler: ?action=ping | ?action=getAll | ?action=getRegistrationLive
+ * HTTP GET handler: ?action=ping | ?action=getAll
  */
 function doGet(e) {
   try {
@@ -1165,17 +944,6 @@ function doGet(e) {
         spreadsheetId: ss.getId(),
         timestamp: nowThaiIso_(),
       });
-    }
-
-    if (action === 'getRegistrationLive') {
-      const targetUrl = (e && e.parameter && e.parameter.url) ? String(e.parameter.url) : '';
-      const method = (e && e.parameter && e.parameter.method) ? String(e.parameter.method) : 'GET';
-      const nocache = Boolean(e && e.parameter && String(e.parameter.nocache) === '1');
-      return jsonResponse_(fetchDoctorAssistRegistration_(ss, {
-        url: targetUrl,
-        method: method,
-        nocache: nocache,
-      }));
     }
 
     if (action === 'getAll') {
@@ -1669,36 +1437,6 @@ function doPost(e) {
         }
         return jsonResponse_({ ok: false, error: msg });
       }
-    }
-
-    if (action === 'saveRegistrationSnapshot') {
-      if (!canEditData_(session.role)) {
-        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์บันทึก Snapshot ข้อมูลผู้ลงทะเบียน' });
-      }
-      const snap = body.snapshot || {};
-      const sheet = ensureRegistrationSheet_(ss);
-      const serialized = JSON.stringify(snap);
-      if (serialized.length > 48000) {
-        return jsonResponse_({ ok: false, error: 'ขนาดข้อมูล Snapshot เกิน 48 KB ต่อเซลล์ของ Google Sheets' });
-      }
-      const sourceUrl = String(snap.sourceUrl || DOCTOR_ASSIST_DASHBOARD_URL).trim();
-      const totalReg = Number(snap.totalRegistered || 0);
-      const recId = 'reg-' + Date.now();
-      sheet.appendRow([
-        recId,
-        nowThaiIso_(),
-        sourceUrl,
-        PROVINCE_CODE,
-        totalReg,
-        serialized,
-      ]);
-      if (snap.apiEndpoint && isAllowedRegistrationHost_(snap.apiEndpoint)) {
-        setConfigValue_(ss, 'registrationApiUrl', String(snap.apiEndpoint).trim());
-      }
-      setConfigValue_(ss, 'registrationLastSync', nowThaiDisplay_() + ' น. (ICT)');
-      appendAudit_(ss, session.username, 'SYNC_REGISTRATION', 'HealthCheck_Registration', recId, 'บันทึก Snapshot ผู้ลงทะเบียนตรวจสุขภาพ จ.เพชรบูรณ์ (' + totalReg + ' ราย)');
-      SpreadsheetApp.flush();
-      return jsonResponse_({ ok: true, id: recId, updatedAt: nowThaiIso_() });
     }
 
     if (action === 'changePassword') {
