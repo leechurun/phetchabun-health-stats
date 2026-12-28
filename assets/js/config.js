@@ -29,7 +29,7 @@ export const DEFAULT_CONFIG = {
 
   STORAGE_KEYS: {
     API_URL: 'pbh_stats_apps_script_url',
-    LOCAL_DB: 'pbh_stats_local_db_v4',
+    LOCAL_DB: 'pbh_stats_local_db_v5',
     LOCAL_USERS: 'pbh_stats_local_users_v1',
     SESSION: 'pbh_stats_admin_session',
     LANG: 'pbh_stats_lang_mode',

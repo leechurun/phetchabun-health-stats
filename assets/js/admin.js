@@ -410,42 +410,32 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <article class="panel col-6">
           <div class="panel-head">
             <div>
-              <h3 class="panel-title">ซิงค์ข้อมูลประชากรสดจาก DOPA API (แหล่ง #6 — สำนักทะเบียนราษฎร์ มท.)</h3>
-              <p class="panel-desc">ดึงข้อมูลผ่าน Apps Script → <code>stat.bora.dopa.go.th/stat/statnew/connectSAPI/stat_forward.php</code> (จังหวัดเพชรบูรณ์ <code>cc=67</code>)</p>
+              <h3 class="panel-title">ซิงค์ข้อมูล DOPA 11 อำเภอ ผ่านระบบกลุ่มงานยุทธศาสตร์ฯ (PB-HSI API)</h3>
+              <p class="panel-desc">ดึงข้อมูลประชากรทะเบียนราษฎร์ (<code>HEALTH_DEMOGRAPHICS</code> · ไม่รวมงบประมาณ/โครงการ) ครบ 11 อำเภอผ่าน Google Cloud เสถียร 100%</p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
             <div class="form-grid">
               <div class="field">
-                <label for="sync-dopa-year">ปี พ.ศ.</label>
-                <input id="sync-dopa-year" type="number" class="field-input" value="2568" min="2560" max="2575">
+                <label for="sync-dopa-year">ปีงบประมาณ (พ.ศ.)</label>
+                <select id="sync-dopa-year" class="field-select">
+                  <option value="2569" selected>พ.ศ. 2569 (ล่าสุด · 949,974 คน)</option>
+                  <option value="2568">พ.ศ. 2568</option>
+                  <option value="2567">พ.ศ. 2567</option>
+                </select>
               </div>
               <div class="field">
-                <label for="sync-dopa-month">เดือน (1–12)</label>
+                <label for="sync-dopa-month">รอบเดือนอ้างอิง</label>
                 <select id="sync-dopa-month" class="field-select">
-                  <option value="12" selected>12 — ธันวาคม (ยอดสิ้นปี)</option>
-                  <option value="11">11 — พฤศจิกายน</option>
-                  <option value="10">10 — ตุลาคม</option>
-                  <option value="9">9 — กันยายน</option>
-                  <option value="8">8 — สิงหาคม</option>
-                  <option value="7">7 — กรกฎาคม</option>
+                  <option value="12" selected>12 — ธันวาคม</option>
                   <option value="6">6 — มิถุนายน (กลางปี)</option>
-                  <option value="5">5 — พฤษภาคม</option>
-                  <option value="4">4 — เมษายน</option>
-                  <option value="3">3 — มีนาคม</option>
-                  <option value="2">2 — กุมภาพันธ์</option>
                   <option value="1">1 — มกราคม</option>
                 </select>
               </div>
-              <div class="field full">
-                <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
-                  <input type="checkbox" id="sync-dopa-subdist">
-                  ดึงระดับตำบลครบ 117 ตำบลด้วย (ใช้เวลาเพิ่มประมาณ 10–15 วินาที)
-                </label>
-              </div>
+              <input type="checkbox" id="sync-dopa-subdist" hidden>
             </div>
             <div class="toolbar-actions">
-              <button type="button" id="btn-test-dopa" class="btn btn-sm">ทดสอบเชื่อม DOPA API</button>
+              <button type="button" id="btn-test-dopa" class="btn btn-sm">ทดสอบเชื่อม DOPA (PB-HSI)</button>
               <button type="button" id="btn-sync-dopa" class="btn btn-sm btn-primary">สั่งซิงค์ DOPA ลงฐานข้อมูล</button>
             </div>
             <div id="dopa-sync-result" style="font-size:0.84rem;"></div>
