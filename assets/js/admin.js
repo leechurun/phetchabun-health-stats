@@ -280,7 +280,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <form id="admin-login-form" class="form-grid">
           <div class="field full">
             <label for="login-username">ชื่อผู้ใช้ (Username)</label>
-            <input id="login-username" name="username" class="field-input" type="text" autocomplete="username" value="admin" required>
+            <input id="login-username" name="username" class="field-input" type="text" autocomplete="username" placeholder="กรอกชื่อผู้ใช้" required>
           </div>
           <div class="field full">
             <label for="login-password">รหัสผ่าน (Password)</label>
@@ -291,8 +291,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
           </div>
         </form>
         <div class="auth-hint">
-          <strong>โหมดปัจจุบัน:</strong> ${live ? 'เชื่อมต่อ Google Sheets API จริงแล้ว (ตรวจสอบสิทธิ์จากแท็บ AdminUsers)' : 'โหมดสาธิตในเบราว์เซอร์ (ยังไม่เชื่อม Apps Script URL)'}<br>
-          <strong>บัญชีผู้ดูแลเริ่มต้น:</strong> <code>admin</code> / <code>phetchabun2569</code>
+          <strong>สถานะการเชื่อมต่อ:</strong> ${live ? 'เชื่อมต่อฐานข้อมูล Google Sheets ออนไลน์แล้ว' : 'ยังไม่ได้กำหนด Apps Script Web App URL ส่วนกลาง'}
         </div>
       </div>
     `;

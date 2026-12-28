@@ -33,8 +33,8 @@ export async function sha256Hex(text) {
 }
 
 export function getApiUrl() {
-  const saved = localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL);
-  return (saved !== null ? saved : DEFAULT_CONFIG.APPS_SCRIPT_URL).trim();
+  const saved = (localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.API_URL) || '').trim();
+  return saved || String(DEFAULT_CONFIG.APPS_SCRIPT_URL || '').trim();
 }
 
 export function setApiUrl(url) {
