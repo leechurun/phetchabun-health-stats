@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard ติดตามผู้ลงทะเบียน · Registration จังหวัดเพชรบูรณ์ | สสจ.เพชรบูรณ์</title>
+  <meta name="description" content="ระบบติดตาม Dashboard ผู้ลงทะเบียน · Registration จังหวัดเพชรบูรณ์ (รหัสจังหวัด 67 · เขตสุขภาพที่ 2) โครงการตรวจสุขภาพทุกกลุ่มวัย ของขวัญปีใหม่ 2570 เชื่อมโยงข้อมูลอัตโนมัติจาก doctor-assist.moph.go.th/dashboard/health-check">
+  <link rel="icon" type="image/png" href="./assets/img/logo_MOPH.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./assets/css/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <img
+          src="./assets/img/logo_MOPH.png"
+          alt="ตรากระทรวงสาธารณสุข สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์"
+          class="brand-logo"
+          width="44"
+          height="44"
+        >
+        <div class="brand-text">
+          <div class="brand-title">ระบบติดตามผู้ลงทะเบียน · Registration จ.เพชรบูรณ์</div>
+          <div class="brand-subtitle">สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์ (รหัส 67 · เขตสุขภาพที่ 2 · Dynamic Auto)</div>
+        </div>
+      </div>
+
+      <nav class="main-nav" aria-label="เมนูลัด">
+        <a href="./index.html" class="nav-btn">← ศูนย์ข้อมูล PHIC หลัก</a>
+        <a href="./index.html#registration" class="nav-btn" aria-current="page">ผู้ลงทะเบียน · Registration</a>
+        <a href="https://doctor-assist.moph.go.th/dashboard/health-check" target="_blank" rel="noopener noreferrer" class="nav-btn">MOPH Doctor-Assist ↗</a>
+      </nav>
+
+      <div class="header-meta">
+        <span id="standalone-db-status" class="status-chip local" title="สถานะฐานข้อมูลกลาง PHIC">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="standalone-db-text">กำลังโหลดฐานพื้นที่...</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <section id="view-registration-standalone" class="view-section" aria-label="ระบบติดตาม Dashboard ผู้ลงทะเบียน จังหวัดเพชรบูรณ์">
+      <div id="registration-standalone-root"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>ศูนย์ข้อมูลข่าวสารสถิติสาธารณสุขจังหวัดเพชรบูรณ์ (PHIC)</strong> · เชื่อมโยงข้อมูลผู้ลงทะเบียนจาก <a href="https://doctor-assist.moph.go.th/dashboard/health-check" target="_blank" rel="noopener noreferrer">doctor-assist.moph.go.th/dashboard/health-check</a>
+      </div>
+      <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;">
+        <span id="footer-last-updated">เวลาประเทศไทย (ICT · UTC+7)</span>
+        <a href="./index.html">กลับหน้าหลัก PHIC</a>
+        <a href="https://github.com/leechurun/phetchabun-health-stats" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module">
+    import { fetchAllData } from './assets/js/api.js';
+    import { createRegistrationDashboard } from './assets/js/registration-dashboard.js';
+    import { formatThaiDateTime } from './assets/js/time.js';
+
+    const state = {
+      mode: 'local',
+      syncedAt: '',
+      db: null,
+    };
+
+    const statusChip = document.getElementById('standalone-db-status');
+    const statusText = document.getElementById('standalone-db-text');
+    const toastRegion = document.getElementById('toast-region');
+    const footerUpdated = document.getElementById('footer-last-updated');
+
+    function showToast(message, isError = false) {
+      const el = document.createElement('div');
+      el.className = `toast${isError ? ' error' : ''}`;
+      el.setAttribute('role', 'status');
+      el.textContent = message;
+      toastRegion.appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+
+    const dashboard = createRegistrationDashboard({
+      container: document.getElementById('registration-standalone-root'),
+      getState: () => state,
+      showToast,
+      standalone: true,
+    });
+
+    async function boot() {
+      try {
+        const res = await fetchAllData();
+        state.mode = res.mode;
+        state.syncedAt = res.syncedAt;
+        state.db = res.data;
+        if (res.mode === 'live') {
+          statusChip.className = 'status-chip live';
+          statusText.textContent = 'PHIC Live + Auto Sync';
+        } else {
+          statusChip.className = 'status-chip local';
+          statusText.textContent = 'ฐานพื้นที่ จ.เพชรบูรณ์ พร้อมใช้';
+        }
+        if (footerUpdated) {
+          footerUpdated.textContent = `ฐานข้อมูลพื้นที่อัปเดต: ${formatThaiDateTime(res.data?.config?.lastUpdated || res.syncedAt)}`;
+        }
+      } catch {
+        statusChip.className = 'status-chip local';
+        statusText.textContent = 'Standalone (ฐาน 11 อำเภอ)';
+      }
+      dashboard.render();
+    }
+
+    boot();
+  </script>
+</body>
+</html>

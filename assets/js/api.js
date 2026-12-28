@@ -630,3 +630,60 @@ export async function changeAdminPassword(currentPassword, newPassword) {
   }
   return { ok: true, savedTo: 'local_browser', username: targetUser };
 }
+
+/**
+ * Fetch Registration · Health Checkup Dashboard data via Google Apps Script server-side proxy
+ * to bypass browser CORS restrictions when polling doctor-assist.moph.go.th.
+ */
+export async function fetchRegistrationViaProxy({
+  endpointUrl = DEFAULT_CONFIG.DOCTOR_ASSIST_DASHBOARD_URL,
+  method = 'GET',
+  provinceCode = DEFAULT_CONFIG.PROVINCE_CODE,
+  forceRefresh = false,
+} = {}) {
+  const apiUrl = getApiUrl();
+  if (!apiUrl) {
+    throw new Error('ยังไม่ได้ตั้งค่า Google Apps Script Web App URL');
+  }
+  const params = new URLSearchParams({
+    action: 'getRegistrationLive',
+    url: String(endpointUrl || DEFAULT_CONFIG.DOCTOR_ASSIST_DASHBOARD_URL).trim(),
+    method: String(method || 'GET').toUpperCase(),
+    province: String(provinceCode || DEFAULT_CONFIG.PROVINCE_CODE),
+  });
+  if (forceRefresh) params.set('nocache', '1');
+
+  const sep = apiUrl.includes('?') ? '&' : '?';
+  const res = await fetch(`${apiUrl}${sep}${params.toString()}`, {
+    redirect: 'follow',
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}: ไม่สามารถเชื่อมต่อ Apps Script Proxy ได้`);
+  }
+  const json = await res.json();
+  if (!json.ok) {
+    throw new Error(json.error || 'Apps Script Proxy ไม่สามารถดึงข้อมูลจากต้นทางได้');
+  }
+  return json;
+}
+
+/**
+ * Persist a normalized Registration snapshot to Google Sheets (HealthCheck_Registration tab)
+ * when an admin or data_manager is signed in.
+ */
+export async function saveRegistrationSnapshotToSheet(snapshot) {
+  const session = requireActiveSession();
+  if (!canEditDataRole(session.user?.role)) {
+    throw new Error('คุณไม่มีสิทธิ์บันทึก Snapshot ลง Google Sheets');
+  }
+  if (!isLiveMode()) {
+    throw new Error('ต้องเชื่อมต่อ Google Apps Script Web App URL ก่อน');
+  }
+  return postAppsScript({
+    action: 'saveRegistrationSnapshot',
+    token: session.token,
+    snapshot,
+  });
+}
+

@@ -22,10 +22,19 @@ import { createAreaExplorer } from './area-explorer.js';
 import { createHdcController } from './hdc-dopa.js';
 import { createCustomReportsController } from './custom-reports.js';
 import { createAdminController } from './admin.js';
+import { createRegistrationDashboard } from './registration-dashboard.js';
 import { formatThaiDateTime } from './time.js';
 
+function getInitialViewFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const hash = String(window.location.hash || '').replace(/^#/, '').trim();
+  const candidate = (params.get('view') || hash || 'overview').toLowerCase();
+  const allowed = ['overview', 'registration', 'area', 'hdc', 'tables', 'custom', 'admin'];
+  return allowed.includes(candidate) ? candidate : 'overview';
+}
+
 const state = {
-  view: 'overview', // 'overview' | 'area' | 'hdc' | 'tables' | 'custom' | 'admin'
+  view: getInitialViewFromUrl(), // 'overview' | 'registration' | 'area' | 'hdc' | 'tables' | 'custom' | 'admin'
   activeTable: 'strat_vital',
   langMode: localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.LANG) || 'bilingual',
   calcMode: localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.CALC_MODE) || 'auto',
@@ -43,6 +52,7 @@ const els = {
   navButtons: document.querySelectorAll('[data-nav-view]'),
   views: {
     overview: document.getElementById('view-overview'),
+    registration: document.getElementById('view-registration'),
     area: document.getElementById('view-area'),
     hdc: document.getElementById('view-hdc'),
     tables: document.getElementById('view-tables'),
@@ -50,6 +60,7 @@ const els = {
     admin: document.getElementById('view-admin'),
   },
   overviewRoot: document.getElementById('overview-root'),
+  registrationRoot: document.getElementById('registration-root'),
   tableTabList: document.getElementById('table-tablist'),
   tableContainer: document.getElementById('statistical-table-container'),
   tableSearchInput: document.getElementById('table-search-input'),
@@ -139,6 +150,13 @@ const customReportsController = createCustomReportsController({
   showToast,
 });
 
+const registrationController = createRegistrationDashboard({
+  container: els.registrationRoot,
+  getState: () => state,
+  showToast,
+  standalone: false,
+});
+
 function setView(viewName) {
   state.view = viewName;
   Object.entries(els.views).forEach(([k, section]) => {
@@ -151,6 +169,7 @@ function setView(viewName) {
 
   if (!state.db) return;
   if (viewName === 'overview') strategicDashboard.render();
+  else if (viewName === 'registration') registrationController.render();
   else if (viewName === 'area') areaExplorer.render();
   else if (viewName === 'hdc') hdcController.render();
   else if (viewName === 'tables') renderTableView();

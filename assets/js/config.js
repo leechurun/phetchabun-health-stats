@@ -17,6 +17,7 @@ export const DEFAULT_CONFIG = {
   STRATEGIC_PORTAL_URL: 'https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec',
   HCODE_DASHBOARD_URL: 'https://hcode.moph.go.th/dashboard/',
   HCODE_CODE_SEARCH_URL: 'https://hcode.moph.go.th/code/',
+  DOCTOR_ASSIST_DASHBOARD_URL: 'https://doctor-assist.moph.go.th/dashboard/health-check',
 
   AGENCY_TH: 'สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์',
   AGENCY_EN: 'Phetchabun Provincial Public Health Office',
@@ -36,6 +37,8 @@ export const DEFAULT_CONFIG = {
     SESSION: 'pbh_stats_admin_session',
     LANG: 'pbh_stats_lang_mode',
     CALC_MODE: 'pbh_stats_calc_mode',
+    REGISTRATION_CFG: 'pbh_reg_hc2570_cfg_v1',
+    REGISTRATION_DATA: 'pbh_reg_hc2570_data_v1',
   },
 };
 
@@ -137,6 +140,20 @@ export const DISTRICTS_PHETCHABUN = [
   { code: '6709', th: 'อำเภอน้ำหนาว', en: 'Nam Nao District' },
   { code: '6710', th: 'อำเภอวังโป่ง', en: 'Wang Pong District' },
   { code: '6711', th: 'อำเภอเขาค้อ', en: 'Khao Kho District' },
+];
+
+/**
+ * 7 ช่วงวัยตามโครงการตรวจสุขภาพทุกกลุ่มวัย ของขวัญปีใหม่ 2570 สธ.
+ * ("เช็กก่อน ชิลกว่า สุขภาพดีทุกวัย" — doctor-assist.moph.go.th/dashboard/health-check)
+ */
+export const REGISTRATION_AGE_GROUPS = [
+  { key: '0-5', labelTh: 'เด็กปฐมวัย (0–5 ปี)', shortTh: '0–5 ปี', color: '#0E7490' },
+  { key: '6-12', labelTh: 'วัยเรียน (6–12 ปี)', shortTh: '6–12 ปี', color: '#0D9488' },
+  { key: '13-19', labelTh: 'วัยรุ่น (13–19 ปี)', shortTh: '13–19 ปี', color: '#0B5D4B' },
+  { key: '20-34', labelTh: 'วัยทำงานตอนต้น (20–34 ปี)', shortTh: '20–34 ปี', color: '#2563EB' },
+  { key: '35-44', labelTh: 'วัยทำงานตอนกลาง (35–44 ปี)', shortTh: '35–44 ปี', color: '#D97706' },
+  { key: '45-59', labelTh: 'วัยทำงานตอนปลาย (45–59 ปี)', shortTh: '45–59 ปี', color: '#C2410C' },
+  { key: '60+', labelTh: 'ผู้สูงอายุ (60 ปีขึ้นไป)', shortTh: '60+ ปี', color: '#7C3AED' },
 ];
 
 /**

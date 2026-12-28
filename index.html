@@ -34,6 +34,7 @@
 
       <nav class="main-nav" aria-label="เมนูหลัก">
         <button type="button" id="nav-overview" class="nav-btn" data-nav-view="overview" aria-current="page">ภาพรวมจังหวัด</button>
+        <button type="button" id="nav-registration" class="nav-btn" data-nav-view="registration">ผู้ลงทะเบียน · Registration</button>
         <button type="button" id="nav-area" class="nav-btn" data-nav-view="area">พื้นที่ &amp; หน่วยบริการ</button>
         <button type="button" id="nav-hdc" class="nav-btn" data-nav-view="hdc">กลุ่มงานยุทธศาสตร์</button>
         <button type="button" id="nav-tables" class="nav-btn" data-nav-view="tables">สถิติข้อมูลที่สำคัญ</button>
@@ -55,6 +56,11 @@
     <!-- ==================== VIEW 1: STRATEGIC HEALTH SITUATION & DEMOGRAPHICS DASHBOARD ==================== -->
     <section id="view-overview" class="view-section" aria-labelledby="overview-heading">
       <div id="overview-root"></div>
+    </section>
+
+    <!-- ==================== VIEW 1B: HEALTH CHECKUP REGISTRATION DASHBOARD (DYNAMIC AUTO) ==================== -->
+    <section id="view-registration" class="view-section" hidden aria-label="ระบบติดตาม Dashboard ผู้ลงทะเบียน จังหวัดเพชรบูรณ์">
+      <div id="registration-root"></div>
     </section>
 
     <!-- ==================== VIEW 2: AREA & FACILITY EXPLORER (กบรส. #3 + มท. #6) ==================== -->
