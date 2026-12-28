@@ -23,6 +23,7 @@ import {
   deleteRecord,
   bulkImportRecords,
   triggerMophOpenDataSync,
+  triggerDopaSync,
   testAppsScriptConnection,
   changeAdminPassword,
   resetLocalDb,
@@ -409,8 +410,53 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <article class="panel col-6">
           <div class="panel-head">
             <div>
+              <h3 class="panel-title">ซิงค์ข้อมูลประชากรสดจาก DOPA API (แหล่ง #6 — สำนักทะเบียนราษฎร์ มท.)</h3>
+              <p class="panel-desc">ดึงข้อมูลผ่าน Apps Script → <code>stat.bora.dopa.go.th/stat/statnew/connectSAPI/stat_forward.php</code> (จังหวัดเพชรบูรณ์ <code>cc=67</code>)</p>
+            </div>
+          </div>
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
+            <div class="form-grid">
+              <div class="field">
+                <label for="sync-dopa-year">ปี พ.ศ.</label>
+                <input id="sync-dopa-year" type="number" class="field-input" value="2568" min="2560" max="2575">
+              </div>
+              <div class="field">
+                <label for="sync-dopa-month">เดือน (1–12)</label>
+                <select id="sync-dopa-month" class="field-select">
+                  <option value="12" selected>12 — ธันวาคม (ยอดสิ้นปี)</option>
+                  <option value="11">11 — พฤศจิกายน</option>
+                  <option value="10">10 — ตุลาคม</option>
+                  <option value="9">9 — กันยายน</option>
+                  <option value="8">8 — สิงหาคม</option>
+                  <option value="7">7 — กรกฎาคม</option>
+                  <option value="6">6 — มิถุนายน (กลางปี)</option>
+                  <option value="5">5 — พฤษภาคม</option>
+                  <option value="4">4 — เมษายน</option>
+                  <option value="3">3 — มีนาคม</option>
+                  <option value="2">2 — กุมภาพันธ์</option>
+                  <option value="1">1 — มกราคม</option>
+                </select>
+              </div>
+              <div class="field full">
+                <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                  <input type="checkbox" id="sync-dopa-subdist">
+                  ดึงระดับตำบลครบ 117 ตำบลด้วย (ใช้เวลาเพิ่มประมาณ 10–15 วินาที)
+                </label>
+              </div>
+            </div>
+            <div class="toolbar-actions">
+              <button type="button" id="btn-test-dopa" class="btn btn-sm">ทดสอบเชื่อม DOPA API</button>
+              <button type="button" id="btn-sync-dopa" class="btn btn-sm btn-primary">สั่งซิงค์ DOPA ลงฐานข้อมูล</button>
+            </div>
+            <div id="dopa-sync-result" style="font-size:0.84rem;"></div>
+          </div>
+        </article>
+
+        <article class="panel col-12">
+          <div class="panel-head">
+            <div>
               <h3 class="panel-title">นำเข้าไฟล์ CSV แบบกลุ่ม (กบรส. #3 / มท. #6 / กลุ่มงานยุทธศาสตร์ #4)</h3>
-              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
+              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล (กรณี DOPA API ปิดกั้น IP) หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
@@ -500,6 +546,44 @@ export function createAdminController({ container, dialog, getState, reloadData,
         btn.textContent = 'สั่งซิงค์ข้อมูลยุทธศาสตร์จาก Open Data';
       }
     });
+
+    const dopaResBox = target.querySelector('#dopa-sync-result');
+    const runDopa = async (dryRun) => {
+      const yearBe = Number(target.querySelector('#sync-dopa-year').value) || 2568;
+      const month = Number(target.querySelector('#sync-dopa-month').value) || 12;
+      const includeSubdistricts = target.querySelector('#sync-dopa-subdist').checked;
+      const btnTest = target.querySelector('#btn-test-dopa');
+      const btnSync = target.querySelector('#btn-sync-dopa');
+      btnTest.disabled = true;
+      btnSync.disabled = true;
+      dopaResBox.textContent = dryRun
+        ? `กำลังทดสอบเชื่อม DOPA API (รอบ ${yearBe}/${String(month).padStart(2, '0')})...`
+        : `กำลังซิงค์ประชากร DOPA${includeSubdistricts ? ' (จังหวัด + 11 อำเภอ + 117 ตำบล)' : ' (จังหวัด + 11 อำเภอ)'}...`;
+      try {
+        const res = await triggerDopaSync({ yearBe, month, includeSubdistricts, dryRun });
+        const s = res.summary || {};
+        if (dryRun) {
+          dopaResBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ เชื่อมต่อ DOPA API สำเร็จ! รอบ ${esc(s.yymm)} พบข้อมูล ${fmtInt(s.districtsMatched)} อำเภอ · ประชากรรวมทั้งจังหวัด ${fmtInt(s.provinceTotal)} คน (ชาย ${fmtInt(s.provinceMale)} / หญิง ${fmtInt(s.provinceFemale)})</span>`;
+          showToast('เชื่อมต่อ DOPA API สำเร็จ พร้อมกดสั่งซิงค์ลงฐานข้อมูล');
+        } else {
+          const msg = `ซิงค์ DOPA สำเร็จ: ${fmtInt(s.districtsMatched)} อำเภอ${s.subdistrictsUpdated ? ` + ${fmtInt(s.subdistrictsUpdated)} ตำบล` : ''} (รวม ${fmtInt(s.provinceTotal)} คน)`;
+          dopaResBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
+          showToast(msg);
+          await reloadData();
+          render();
+          return;
+        }
+      } catch (err) {
+        dopaResBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+        handleAuthError(err);
+      } finally {
+        btnTest.disabled = false;
+        btnSync.disabled = false;
+      }
+    };
+
+    target.querySelector('#btn-test-dopa').addEventListener('click', () => runDopa(true));
+    target.querySelector('#btn-sync-dopa').addEventListener('click', () => runDopa(false));
 
     target.querySelector('#btn-download-tpl').addEventListener('click', () => {
       const key = target.querySelector('#bulk-target-table').value;

@@ -24,6 +24,21 @@ const TIMEZONE = 'Asia/Bangkok';
 const PASSWORD_SALT = 'pbh-stats-v1:';
 const SESSION_TTL_SECONDS = 21600; // 6 hours
 const MOPH_OPENDATA_ENDPOINT = 'https://opendata.moph.go.th/api/report_data';
+const DOPA_STAT_ENDPOINT = 'https://stat.bora.dopa.go.th/stat/statnew/connectSAPI/stat_forward.php';
+
+const PHETCHABUN_DISTRICTS_ = {
+  '6701': 'อำเภอเมืองเพชรบูรณ์',
+  '6702': 'อำเภอชนแดน',
+  '6703': 'อำเภอหล่มสัก',
+  '6704': 'อำเภอหล่มเก่า',
+  '6705': 'อำเภอวิเชียรบุรี',
+  '6706': 'อำเภอศรีเทพ',
+  '6707': 'อำเภอหนองไผ่',
+  '6708': 'อำเภอบึงสามพัน',
+  '6709': 'อำเภอน้ำหนาว',
+  '6710': 'อำเภอวังโป่ง',
+  '6711': 'อำเภอเขาค้อ',
+};
 
 function nowThaiIso_() {
   return Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd'T'HH:mm:ss'+07:00'");
@@ -416,6 +431,288 @@ function setupDailyAutoSyncTrigger() {
     .everyDays(1)
     .inTimezone('Asia/Bangkok')
     .create();
+}
+
+/**
+ * Fetch JSON rows from DOPA Statistical Proxy API (stat.bora.dopa.go.th)
+ */
+function fetchDopaApi_(callPath) {
+  const fullUrl = DOPA_STAT_ENDPOINT + '?call=' + encodeURIComponent(callPath);
+  const res = UrlFetchApp.fetch(fullUrl, {
+    method: 'get',
+    muteHttpExceptions: true,
+    followRedirects: true,
+    headers: {
+      'Accept': 'application/json, text/plain, */*',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Referer': 'https://stat.bora.dopa.go.th/stat/statnew/statMONTH/statmonth/mainpage',
+    },
+  });
+
+  const code = res.getResponseCode();
+  const text = res.getContentText() || '';
+  if (code < 200 || code >= 300) {
+    throw new Error('เซิร์ฟเวอร์ DOPA ตอบกลับ HTTP ' + code + ' (อาจจำกัดการเชื่อมต่อจาก IP ต่างประเทศของ Google Apps Script — สามารถนำเข้า CSV ทดแทนได้)');
+  }
+  const trimmed = text.trim();
+  if (!trimmed || (trimmed[0] !== '[' && trimmed[0] !== '{')) {
+    throw new Error('DOPA ไม่ได้ส่งข้อมูล JSON กลับมา (อาจติดหน้าป้องกัน/WAF ของกรมการปกครอง)');
+  }
+  const parsed = JSON.parse(trimmed);
+  if (Array.isArray(parsed)) return parsed;
+  if (Array.isArray(parsed.data)) return parsed.data;
+  if (Array.isArray(parsed.rows)) return parsed.rows;
+  return [];
+}
+
+function resolvePhetchabunDistrictCode_(row) {
+  const lsaa = String(row.lsaa || row.aa || '').trim();
+  if (/^\d{4}$/.test(lsaa) && PHETCHABUN_DISTRICTS_[lsaa]) return lsaa;
+  if (/^\d{2}$/.test(lsaa) && PHETCHABUN_DISTRICTS_['67' + lsaa]) return '67' + lsaa;
+
+  const lstt = String(row.lstt || row.tt || '').trim();
+  if (/^67\d{4}$/.test(lstt) && PHETCHABUN_DISTRICTS_[lstt.slice(0, 4)]) return lstt.slice(0, 4);
+
+  const rcode = String(row.lsrcode || row.rcode || '').trim();
+  if (/^\d{4}$/.test(rcode) && PHETCHABUN_DISTRICTS_[rcode]) return rcode;
+
+  const desc = String(row.lsrcodeDesc || row.lsaaDesc || row.rcodeDesc || row.desc || '').trim();
+  const kwMap = [
+    ['เมืองเพชรบูรณ์', '6701'], ['เพชรบูรณ์', '6701'],
+    ['ชนแดน', '6702'],
+    ['หล่มสัก', '6703'],
+    ['หล่มเก่า', '6704'],
+    ['วิเชียรบุรี', '6705'],
+    ['ศรีเทพ', '6706'],
+    ['หนองไผ่', '6707'],
+    ['บึงสามพัน', '6708'],
+    ['น้ำหนาว', '6709'],
+    ['วังโป่ง', '6710'],
+    ['เขาค้อ', '6711'],
+  ];
+  for (let i = 0; i < kwMap.length; i++) {
+    if (desc.indexOf(kwMap[i][0]) !== -1) return kwMap[i][1];
+  }
+  return '';
+}
+
+function numDopaField_(row, keys) {
+  for (let i = 0; i < keys.length; i++) {
+    const v = row[keys[i]];
+    if (v !== undefined && v !== null && v !== '') {
+      const n = Number(String(v).replace(/,/g, ''));
+      if (!isNaN(n)) return n;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Sync Phetchabun (cc=67) population from DOPA stat_forward.php into DOPA_Population sheet.
+ * Safe: never overwrites existing verified data if DOPA returns 0 rows or errors.
+ */
+function syncDopaPopulation_(ss, yearBe, monthNum, includeSubdistricts, dryRun) {
+  const yr = Number(yearBe) || 2568;
+  const mo = Math.min(12, Math.max(1, Number(monthNum) || 12));
+  const yymm = String(yr).slice(-2) + (mo < 10 ? '0' + mo : String(mo));
+
+  const callDist = '/api/statpophouse/v1/statpop/list?action=41&yymmBegin=' + yymm + '&yymmEnd=' + yymm + '&statType=0&statSubType=999&subType=99&cc=' + PROVINCE_CODE;
+  const rawRows = fetchDopaApi_(callDist);
+  if (!rawRows.length) {
+    throw new Error('DOPA คืนค่าว่าง 0 แถวสำหรับรอบเดือน ' + yymm + ' (ลองเปลี่ยนปี/เดือนเป็นเดือนที่ประกาศแล้ว เช่น ธ.ค. 2568)');
+  }
+
+  const distAgg = {};
+  Object.keys(PHETCHABUN_DISTRICTS_).forEach(function (code) {
+    distAgg[code] = { male: 0, female: 0, total: 0, households: 0, matchedRows: 0 };
+  });
+
+  let provMale = 0;
+  let provFemale = 0;
+  let provTotal = 0;
+  let provHouses = 0;
+
+  rawRows.forEach(function (r) {
+    const male = numDopaField_(r, ['lssumtotMale', 'lsSumTotMale', 'male', 'sumMale']);
+    const female = numDopaField_(r, ['lssumtotFemale', 'lsSumTotFemale', 'female', 'sumFemale']);
+    const total = numDopaField_(r, ['lssumtotTot', 'lsSumTotTot', 'total', 'sumTot']) || (male + female);
+    const houses = numDopaField_(r, ['lssumHouse', 'lshouse', 'house', 'households']);
+    const desc = String(r.lsrcodeDesc || r.lsaaDesc || '').trim();
+    // Skip provincial summary row if DOPA includes a grand-total row
+    if (desc.indexOf('รวมทั้งจังหวัด') !== -1 || desc.indexOf('ทั่วราชอาณาจักร') !== -1) return;
+
+    const dCode = resolvePhetchabunDistrictCode_(r);
+    if (dCode && distAgg[dCode]) {
+      distAgg[dCode].male += male;
+      distAgg[dCode].female += female;
+      distAgg[dCode].total += total;
+      distAgg[dCode].households += houses;
+      distAgg[dCode].matchedRows += 1;
+    }
+    provMale += male;
+    provFemale += female;
+    provTotal += total;
+    provHouses += houses;
+  });
+
+  const activeDistricts = Object.keys(distAgg).filter(function (c) { return distAgg[c].total > 0; });
+  if (!activeDistricts.length || provTotal <= 0) {
+    throw new Error('ได้รับข้อมูลจาก DOPA (' + rawRows.length + ' แถว) แต่ไม่พบยอดประชากรอำเภอของจังหวัดเพชรบูรณ์ (67)');
+  }
+
+  const summary = {
+    yymm: yymm,
+    year_be: yr,
+    month: mo,
+    rawRowsCount: rawRows.length,
+    districtsMatched: activeDistricts.length,
+    provinceMale: provMale,
+    provinceFemale: provFemale,
+    provinceTotal: provTotal,
+    provinceHouseholds: provHouses,
+    subdistrictsUpdated: 0,
+    dryRun: Boolean(dryRun),
+  };
+
+  if (dryRun) return summary;
+
+  const asOfDate = todayThai_();
+  const recordsToUpsert = [
+    {
+      id: 'dopa-6700-' + yr,
+      year_be: yr,
+      month: mo,
+      geo_level: 'province',
+      district_code: '6700',
+      district_th: 'จังหวัดเพชรบูรณ์ (รวมทั้งจังหวัด)',
+      subdistrict_code: '',
+      subdistrict_th: '',
+      male: provMale,
+      female: provFemale,
+      total: provTotal,
+      households: provHouses || '',
+      data_status: 'verified',
+      as_of_date: asOfDate,
+    },
+  ];
+
+  activeDistricts.sort().forEach(function (dCode) {
+    const agg = distAgg[dCode];
+    recordsToUpsert.push({
+      id: 'dopa-' + dCode + '-' + yr,
+      year_be: yr,
+      month: mo,
+      geo_level: 'district',
+      district_code: dCode,
+      district_th: PHETCHABUN_DISTRICTS_[dCode],
+      subdistrict_code: '',
+      subdistrict_th: '',
+      male: agg.male,
+      female: agg.female,
+      total: agg.total,
+      households: agg.households || '',
+      data_status: 'verified',
+      as_of_date: asOfDate,
+    });
+  });
+
+  // Optional subdistrict sync (11 districts -> 117 subdistricts)
+  if (includeSubdistricts) {
+    const subAgg = {};
+    activeDistricts.forEach(function (dCode) {
+      try {
+        const callSub = '/api/statpophouse/v1/statpop/list?action=42&yymmBegin=' + yymm + '&yymmEnd=' + yymm + '&statType=0&statSubType=999&subType=99&cc=' + PROVINCE_CODE + '&rcode=' + dCode;
+        const subRows = fetchDopaApi_(callSub);
+        subRows.forEach(function (sr) {
+          const tRaw = String(sr.lstt || sr.tt || '').trim();
+          const tCode = /^67\d{4}$/.test(tRaw) ? tRaw : (/^\d{2}$/.test(tRaw) ? (dCode + tRaw) : '');
+          const tName = String(sr.lsttDesc || sr.ttDesc || '').replace(/^ตำบล/, '').trim();
+          if (!tCode || !tName) return;
+          const m = numDopaField_(sr, ['lssumtotMale', 'male']);
+          const f = numDopaField_(sr, ['lssumtotFemale', 'female']);
+          const t = numDopaField_(sr, ['lssumtotTot', 'total']) || (m + f);
+          const h = numDopaField_(sr, ['lssumHouse', 'lshouse', 'households']);
+          if (!subAgg[tCode]) {
+            subAgg[tCode] = { dCode: dCode, tCode: tCode, tName: tName, male: 0, female: 0, total: 0, households: 0 };
+          }
+          subAgg[tCode].male += m;
+          subAgg[tCode].female += f;
+          subAgg[tCode].total += t;
+          subAgg[tCode].households += h;
+        });
+        Utilities.sleep(250);
+      } catch (subErr) {}
+    });
+
+    Object.keys(subAgg).sort().forEach(function (tCode) {
+      const s = subAgg[tCode];
+      recordsToUpsert.push({
+        id: 'dopa-' + tCode + '-' + yr,
+        year_be: yr,
+        month: mo,
+        geo_level: 'subdistrict',
+        district_code: s.dCode,
+        district_th: PHETCHABUN_DISTRICTS_[s.dCode] || '',
+        subdistrict_code: tCode,
+        subdistrict_th: s.tName,
+        male: s.male,
+        female: s.female,
+        total: s.total,
+        households: s.households || '',
+        data_status: 'verified',
+        as_of_date: asOfDate,
+      });
+    });
+    summary.subdistrictsUpdated = Object.keys(subAgg).length;
+  }
+
+  // Upsert into DOPA_Population tab cleanly
+  const sheet = ss.getSheetByName('DOPA_Population');
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const idIdx = headers.indexOf('id');
+  const existingIdx = {};
+  for (let i = 1; i < values.length; i++) {
+    existingIdx[String(values[i][idIdx])] = i + 1;
+  }
+
+  const toAppend = [];
+  let updatedCount = 0;
+  recordsToUpsert.forEach(function (rec) {
+    const rowArr = headers.map(function (h) {
+      const v = rec[h];
+      return v === undefined || v === null ? '' : v;
+    });
+    const exRow = existingIdx[String(rec.id)];
+    if (exRow) {
+      sheet.getRange(exRow, 1, 1, headers.length).setValues([rowArr]);
+      updatedCount++;
+    } else {
+      toAppend.push(rowArr);
+    }
+  });
+  if (toAppend.length) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, headers.length).setValues(toAppend);
+  }
+
+  setConfigValue_(ss, 'lastUpdated', nowThaiDisplay_() + ' น. (ICT)');
+  updateDataSourceTimestamp_(ss, 'src-06', 'synced');
+  appendSyncLog_(
+    ss,
+    'src-06',
+    'สำนักทะเบียนราษฎร์ กระทรวงมหาดไทย (DOPA API)',
+    DOPA_STAT_ENDPOINT + ' (yymm=' + yymm + ')',
+    yr,
+    'SUCCESS',
+    recordsToUpsert.length,
+    'ซิงค์จังหวัด + ' + activeDistricts.length + ' อำเภอ' + (summary.subdistrictsUpdated ? ' + ' + summary.subdistrictsUpdated + ' ตำบล' : '') + ' (รวม ' + provTotal + ' คน)'
+  );
+  SpreadsheetApp.flush();
+
+  summary.inserted = toAppend.length;
+  summary.updated = updatedCount;
+  summary.totalSaved = recordsToUpsert.length;
+  return summary;
 }
 
 /**
@@ -863,6 +1160,38 @@ function doPost(e) {
       appendAudit_(ss, session.username, 'API_SYNC', 'HDC_KPIs', 'moph-' + fiscalYear, 'ซิงค์ตัวชี้วัดกลุ่มงานยุทธศาสตร์จาก MoPH Open Data API (' + totalFetched + ' แถว)');
       SpreadsheetApp.flush();
       return jsonResponse_({ ok: true, totalFetched: totalFetched, okCount: okCount, results: results });
+    }
+
+    if (action === 'syncDopaPopulation') {
+      if (!canEditData_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์สั่งซิงค์ข้อมูล DOPA' });
+      }
+      const yearBe = Number(body.yearBe || 2568);
+      const monthNum = Number(body.month || 12);
+      const includeSubdistricts = Boolean(body.includeSubdistricts);
+      const dryRun = Boolean(body.dryRun);
+      try {
+        const summary = syncDopaPopulation_(ss, yearBe, monthNum, includeSubdistricts, dryRun);
+        if (!dryRun) {
+          appendAudit_(
+            ss,
+            session.username,
+            'API_SYNC',
+            'DOPA_Population',
+            'dopa-' + summary.yymm,
+            'ซิงค์ประชากร DOPA API รอบ ' + summary.yymm + ' (' + summary.districtsMatched + ' อำเภอ, รวม ' + summary.provinceTotal + ' คน)'
+          );
+          SpreadsheetApp.flush();
+        }
+        return jsonResponse_({ ok: true, summary: summary });
+      } catch (dopaErr) {
+        const msg = String(dopaErr && dopaErr.message ? dopaErr.message : dopaErr);
+        if (!dryRun) {
+          appendSyncLog_(ss, 'src-06', 'สำนักทะเบียนราษฎร์ มท. (DOPA API)', DOPA_STAT_ENDPOINT, yearBe, 'ERROR', 0, msg);
+          SpreadsheetApp.flush();
+        }
+        return jsonResponse_({ ok: false, error: msg });
+      }
     }
 
     if (action === 'changePassword') {

@@ -559,6 +559,22 @@ export async function triggerMophOpenDataSync(year = 2569, kpiId = '') {
   });
 }
 
+export async function triggerDopaSync({ yearBe = 2568, month = 12, includeSubdistricts = false, dryRun = false } = {}) {
+  const session = requireActiveSession();
+  if (!canEditDataRole(session.user?.role)) throw new Error('คุณไม่มีสิทธิ์สั่งซิงค์ข้อมูล DOPA');
+  if (!isLiveMode()) {
+    throw new Error('การดึงข้อมูลสดจาก DOPA (stat.bora.dopa.go.th) ต้องเชื่อมต่อ Google Apps Script Web App URL ก่อน');
+  }
+  return postAppsScript({
+    action: 'syncDopaPopulation',
+    token: session.token,
+    yearBe,
+    month,
+    includeSubdistricts,
+    dryRun,
+  });
+}
+
 export async function changeAdminPassword(currentPassword, newPassword) {
   const session = requireActiveSession();
   if (String(newPassword || '').length < 6) {

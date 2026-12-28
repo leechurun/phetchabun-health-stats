@@ -289,14 +289,27 @@ export function createStrategicDashboard({ container, getState, onJumpToView, on
     if (!db) return;
 
     const sit = db.strategicSituation || { fiscal_year: 2569, adl_year: 2568, districts: [] };
-    const districts = sit.districts || [];
+    // Dynamically overlay newest live DOPA_Population rows onto districts so DOPA API Sync reflects immediately
+    const liveDopaRows = [...(db.dopaPopulation || [])].sort(
+      (a, b) => (Number(b.year_be || 0) * 100 + Number(b.month || 0)) - (Number(a.year_be || 0) * 100 + Number(a.month || 0))
+    );
+    const liveDopaDistMap = new Map();
+    liveDopaRows.forEach((r) => {
+      if (r.geo_level === 'district' && r.district_code && num(r.total) !== null && !liveDopaDistMap.has(String(r.district_code))) {
+        liveDopaDistMap.set(String(r.district_code), num(r.total));
+      }
+    });
+    const districts = (sit.districts || []).map((d) => ({
+      ...d,
+      pop_dopa: liveDopaDistMap.has(String(d.district_code)) ? liveDopaDistMap.get(String(d.district_code)) : d.pop_dopa,
+    }));
     const provAgg = aggregateProvince(districts);
     const activeArea =
       local.districtCode === 'ALL'
         ? provAgg
         : districts.find((d) => d.district_code === local.districtCode) || provAgg;
 
-    const dopaProv = (db.dopaPopulation || []).find((d) => d.geo_level === 'province');
+    const dopaProv = liveDopaRows.find((d) => d.geo_level === 'province' && num(d.total) !== null);
     const midYearPop = popMap.get(2568)?.total || 955473;
     const dopaProvTotal = num(dopaProv?.total) || 996972;
 
