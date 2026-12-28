@@ -18,6 +18,7 @@ import {
 } from './calculations.js';
 import { renderStatisticalTable, exportTableCsv, exportAllJson } from './tables.js';
 import { createStrategicDashboard } from './strategic-dashboard.js';
+import { createPopulationHub } from './population-hub.js';
 import { createAreaExplorer } from './area-explorer.js';
 import { createHdcController } from './hdc-dopa.js';
 import { createCustomReportsController } from './custom-reports.js';
@@ -25,7 +26,7 @@ import { createAdminController } from './admin.js';
 import { formatThaiDateTime } from './time.js';
 
 const state = {
-  view: 'overview', // 'overview' | 'area' | 'hdc' | 'tables' | 'custom' | 'admin'
+  view: 'overview', // 'overview' | 'population' | 'area' | 'hdc' | 'tables' | 'custom' | 'admin'
   activeTable: 'strat_vital',
   langMode: localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.LANG) || 'bilingual',
   calcMode: localStorage.getItem(DEFAULT_CONFIG.STORAGE_KEYS.CALC_MODE) || 'auto',
@@ -43,6 +44,7 @@ const els = {
   navButtons: document.querySelectorAll('[data-nav-view]'),
   views: {
     overview: document.getElementById('view-overview'),
+    population: document.getElementById('view-population'),
     area: document.getElementById('view-area'),
     hdc: document.getElementById('view-hdc'),
     tables: document.getElementById('view-tables'),
@@ -50,6 +52,7 @@ const els = {
     admin: document.getElementById('view-admin'),
   },
   overviewRoot: document.getElementById('overview-root'),
+  populationRoot: document.getElementById('population-root'),
   tableTabList: document.getElementById('table-tablist'),
   tableContainer: document.getElementById('statistical-table-container'),
   tableSearchInput: document.getElementById('table-search-input'),
@@ -109,6 +112,18 @@ const strategicDashboard = createStrategicDashboard({
   showToast,
 });
 
+const populationHub = createPopulationHub({
+  container: els.populationRoot,
+  dialog: els.modalDialog,
+  getState: () => state,
+  onJumpToAdmin: (sub) => {
+    setView('admin');
+    adminController.setSubView(sub || 'sources');
+  },
+  reloadData: () => loadAndRender(true),
+  showToast,
+});
+
 const areaExplorer = createAreaExplorer({
   container: els.areaRoot,
   getState: () => state,
@@ -151,6 +166,7 @@ function setView(viewName) {
 
   if (!state.db) return;
   if (viewName === 'overview') strategicDashboard.render();
+  else if (viewName === 'population') populationHub.render();
   else if (viewName === 'area') areaExplorer.render();
   else if (viewName === 'hdc') hdcController.render();
   else if (viewName === 'tables') renderTableView();

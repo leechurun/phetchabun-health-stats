@@ -17,6 +17,8 @@ export const DEFAULT_CONFIG = {
   STRATEGIC_PORTAL_URL: 'https://script.google.com/macros/s/AKfycbyOBVyHlz5cEl0oo7PdJw1q0frhR5tXdbjrdqN5i_LKVPu8iCK3u4LSxaUyFm6YQhBp/exec',
   HCODE_DASHBOARD_URL: 'https://hcode.moph.go.th/dashboard/',
   HCODE_CODE_SEARCH_URL: 'https://hcode.moph.go.th/code/',
+  DOPA_STAT_BY_YEAR_URL: 'https://stat.bora.dopa.go.th/new_stat/webPage/statByYear.php',
+  POPS_REF_URL: 'https://dashboard.spo.moph.go.th/popsuphanburi/',
 
   AGENCY_TH: 'สำนักงานสาธารณสุขจังหวัดเพชรบูรณ์',
   AGENCY_EN: 'Phetchabun Provincial Public Health Office',
@@ -31,7 +33,7 @@ export const DEFAULT_CONFIG = {
 
   STORAGE_KEYS: {
     API_URL: 'pbh_stats_apps_script_url',
-    LOCAL_DB: 'pbh_stats_local_db_v7',
+    LOCAL_DB: 'pbh_stats_local_db_v8',
     LOCAL_USERS: 'pbh_stats_local_users_v1',
     SESSION: 'pbh_stats_admin_session',
     LANG: 'pbh_stats_lang_mode',
@@ -137,6 +139,20 @@ export const DISTRICTS_PHETCHABUN = [
   { code: '6709', th: 'อำเภอน้ำหนาว', en: 'Nam Nao District' },
   { code: '6710', th: 'อำเภอวังโป่ง', en: 'Wang Pong District' },
   { code: '6711', th: 'อำเภอเขาค้อ', en: 'Khao Kho District' },
+];
+
+export const DISTRICT_GEO_STATS = [
+  { code: '6701', th: 'อำเภอเมืองเพชรบูรณ์', shortTh: 'เมืองฯ', subdistricts: 17, villages: 216, area_km2: 2281.00, households_base: 56540, dopa_ref_2567: 200160 },
+  { code: '6702', th: 'อำเภอชนแดน', shortTh: 'ชนแดน', subdistricts: 9, villages: 139, area_km2: 1137.00, households_base: 21134, dopa_ref_2567: 74818 },
+  { code: '6703', th: 'อำเภอหล่มสัก', shortTh: 'หล่มสัก', subdistricts: 23, villages: 251, area_km2: 1535.35, households_base: 43133, dopa_ref_2567: 152702 },
+  { code: '6704', th: 'อำเภอหล่มเก่า', shortTh: 'หล่มเก่า', subdistricts: 9, villages: 98, area_km2: 927.07, households_base: 18121, dopa_ref_2567: 64154 },
+  { code: '6705', th: 'อำเภอวิเชียรบุรี', shortTh: 'วิเชียรบุรี', subdistricts: 14, villages: 189, area_km2: 1632.00, households_base: 35888, dopa_ref_2567: 127052 },
+  { code: '6706', th: 'อำเภอศรีเทพ', shortTh: 'ศรีเทพ', subdistricts: 7, villages: 106, area_km2: 810.00, households_base: 19396, dopa_ref_2567: 68665 },
+  { code: '6707', th: 'อำเภอหนองไผ่', shortTh: 'หนองไผ่', subdistricts: 13, villages: 142, area_km2: 1360.20, households_base: 30462, dopa_ref_2567: 107843 },
+  { code: '6708', th: 'อำเภอบึงสามพัน', shortTh: 'บึงสามพัน', subdistricts: 9, villages: 123, area_km2: 489.80, households_base: 19807, dopa_ref_2567: 70122 },
+  { code: '6709', th: 'อำเภอน้ำหนาว', shortTh: 'น้ำหนาว', subdistricts: 4, villages: 30, area_km2: 620.00, households_base: 5256, dopa_ref_2567: 18608 },
+  { code: '6710', th: 'อำเภอวังโป่ง', shortTh: 'วังโป่ง', subdistricts: 5, villages: 64, area_km2: 543.00, households_base: 9827, dopa_ref_2567: 34789 },
+  { code: '6711', th: 'อำเภอเขาค้อ', shortTh: 'เขาค้อ', subdistricts: 7, villages: 72, area_km2: 1333.00, households_base: 11809, dopa_ref_2567: 41805 },
 ];
 
 /**

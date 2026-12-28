@@ -226,10 +226,15 @@ export async function fetchAllData() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (!json.ok || !json.data) throw new Error(json.error || 'Invalid API payload');
-      if (!json.data.strategicSituation) {
+      if (!json.data.strategicSituation || !Array.isArray(json.data.dopaPopAge) || !json.data.dopaPopAge.length) {
         try {
           const snap = await fetchInitialSnapshot();
-          if (snap?.strategicSituation) json.data.strategicSituation = snap.strategicSituation;
+          if (!json.data.strategicSituation && snap?.strategicSituation) {
+            json.data.strategicSituation = snap.strategicSituation;
+          }
+          if ((!Array.isArray(json.data.dopaPopAge) || !json.data.dopaPopAge.length) && Array.isArray(snap?.dopaPopAge)) {
+            json.data.dopaPopAge = snap.dopaPopAge;
+          }
         } catch {}
       }
       return { mode: 'live', syncedAt: json.timestamp || getThaiIsoTimestamp(), data: json.data };
@@ -240,7 +245,7 @@ export async function fetchAllData() {
   }
 
   let local = readLocalDb();
-  if (!local || !local.dataSources || !local.geoMaster || !local.strategicSituation) {
+  if (!local || !local.dataSources || !local.geoMaster || !local.strategicSituation || !Array.isArray(local.dopaPopAge) || !local.dopaPopAge.length) {
     local = await fetchInitialSnapshot();
     writeLocalDb(local);
   }
@@ -587,6 +592,20 @@ export async function triggerHcodeSync({ mode = 'pbhsi', apiUrl = '', apiToken =
     mode,
     apiUrl,
     apiToken,
+    dryRun,
+  });
+}
+
+export async function triggerPopSexAgeSync({ yearBe = 2569, dryRun = false } = {}) {
+  const session = requireActiveSession();
+  if (!canEditDataRole(session.user?.role)) throw new Error('คุณไม่มีสิทธิ์ซิงค์ข้อมูลประชากร 22 กลุ่มอายุ');
+  if (!isLiveMode()) {
+    throw new Error('การซิงค์สดจาก opendata.moph.go.th (s_pop_sex_age) ต้องเชื่อมต่อ Google Apps Script Web App URL ก่อน');
+  }
+  return postAppsScript({
+    action: 'syncPopSexAge',
+    token: session.token,
+    yearBe,
     dryRun,
   });
 }

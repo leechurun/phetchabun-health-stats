@@ -66,8 +66,40 @@ const TABLE_MAP = {
   healthFacilities: 'HealthFacilities',
   hdcKpis: 'HDC_KPIs',
   dopaPopulation: 'DOPA_Population',
+  dopaPopAge: 'DOPA_PopAge',
   customReports: 'CustomReports',
 };
+
+const DOPA_POP_AGE_HEADERS_ = [
+  'id', 'year_be', 'as_of_label', 'source_type', 'geo_level',
+  'district_code', 'district_th', 'subdistrict_code', 'subdistrict_th', 'hcode',
+  'households', 'villages', 'area_km2',
+  'male_total', 'female_total', 'total_pop',
+  'unaged_lunar_m', 'unaged_lunar_f', 'unaged_central_m', 'unaged_central_f',
+  'unaged_nonthai_m', 'unaged_nonthai_f', 'unaged_moving_m', 'unaged_moving_f',
+  'age_bands_json', 'single_ages_json', 'notes', 'updated_at',
+];
+
+function ensureDopaPopAgeSheet_(ss) {
+  let sheet = ss.getSheetByName('DOPA_PopAge');
+  if (!sheet) {
+    sheet = ss.insertSheet('DOPA_PopAge');
+    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setValues([DOPA_POP_AGE_HEADERS_]);
+    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    SpreadsheetApp.flush();
+    return sheet;
+  }
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); });
+  if (!headers[0]) {
+    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setValues([DOPA_POP_AGE_HEADERS_]);
+    sheet.getRange(1, 1, 1, DOPA_POP_AGE_HEADERS_.length).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    SpreadsheetApp.flush();
+  }
+  return sheet;
+}
 
 const VALID_ROLES = {
   superadmin: true,
@@ -276,7 +308,7 @@ function fetchMophOpenDataTable_(tableName, fiscalYear, provinceCode) {
     }
     if (batch.length < limit) break;
     offset += limit;
-    Utilities.sleep(350);
+    Utilities.sleep(400);
   }
 
   return allRows;
@@ -928,6 +960,131 @@ function syncHcodeFacilities_(ss, mode, apiUrl, apiToken, dryRun) {
 }
 
 /**
+ * Sync 22 abridged age-band population rows from MoPH Open Data (s_pop_sex_age)
+ * into DOPA_PopAge for any Buddhist year (2564–2580+).
+ */
+function syncPopSexAge_(ss, yearBe, dryRun) {
+  const yr = Number(yearBe || 2569);
+  const rows = fetchMophOpenDataTable_('s_pop_sex_age', yr, PROVINCE_CODE);
+  if (!rows.length) {
+    throw new Error('MoPH Open Data (s_pop_sex_age) ไม่พบข้อมูลปี พ.ศ. ' + yr);
+  }
+
+  const distAgg = {};
+  Object.keys(PHETCHABUN_DISTRICTS_).forEach(function (dc) {
+    distAgg[dc] = { m: new Array(22).fill(0), f: new Array(22).fill(0) };
+  });
+
+  rows.forEach(function (r) {
+    const dc = String(r.areacode || '').trim().slice(0, 4);
+    if (!distAgg[dc]) return;
+    for (let g = 1; g <= 22; g++) {
+      distAgg[dc].m[g - 1] += Math.round(Number(r['male_g' + g] || 0));
+      distAgg[dc].f[g - 1] += Math.round(Number(r['female_g' + g] || 0));
+    }
+  });
+
+  let provinceMale = 0;
+  let provinceFemale = 0;
+  let districtsMatched = 0;
+  const nowIso = nowThaiIso_();
+  const records = [];
+
+  Object.keys(PHETCHABUN_DISTRICTS_).sort().forEach(function (dc) {
+    const agg = distAgg[dc];
+    const mSum = agg.m.reduce(function (a, b) { return a + b; }, 0);
+    const fSum = agg.f.reduce(function (a, b) { return a + b; }, 0);
+    if (mSum + fSum === 0) return;
+    districtsMatched++;
+    provinceMale += mSum;
+    provinceFemale += fSum;
+    records.push({
+      id: 'popage-hdc-' + yr + '-' + dc,
+      year_be: yr,
+      as_of_label: 'พ.ศ. ' + yr + ' (HDC s_pop_sex_age)',
+      source_type: 'MOPH_OPENDATA',
+      geo_level: 'district',
+      district_code: dc,
+      district_th: PHETCHABUN_DISTRICTS_[dc],
+      subdistrict_code: '',
+      subdistrict_th: '',
+      hcode: '',
+      households: '',
+      villages: '',
+      area_km2: '',
+      male_total: mSum,
+      female_total: fSum,
+      total_pop: mSum + fSum,
+      unaged_lunar_m: 0,
+      unaged_lunar_f: 0,
+      unaged_central_m: 0,
+      unaged_central_f: 0,
+      unaged_nonthai_m: 0,
+      unaged_nonthai_f: 0,
+      unaged_moving_m: 0,
+      unaged_moving_f: 0,
+      age_bands_json: JSON.stringify({ m: agg.m, f: agg.f }),
+      single_ages_json: '',
+      notes: 'ซิงค์อัตโนมัติจาก MoPH Open Data (s_pop_sex_age) ปี ' + yr,
+      updated_at: nowIso,
+    });
+  });
+
+  if (dryRun) {
+    return {
+      year_be: yr,
+      totalRows: rows.length,
+      districtsMatched: districtsMatched,
+      provinceMale: provinceMale,
+      provinceFemale: provinceFemale,
+      provinceTotal: provinceMale + provinceFemale,
+      dryRun: true,
+    };
+  }
+
+  const sheet = ensureDopaPopAgeSheet_(ss);
+  const values = sheet.getDataRange().getValues();
+  const headers = values[0].map(function (h) { return String(h).trim(); });
+  const idIdx = headers.indexOf('id');
+  const existingIndex = {};
+  for (let i = 1; i < values.length; i++) {
+    existingIndex[String(values[i][idIdx])] = i + 1;
+  }
+
+  const toAppend = [];
+  let updatedCount = 0;
+  records.forEach(function (rec) {
+    const rowArr = headers.map(function (h) { return rec[h] !== undefined && rec[h] !== null ? rec[h] : ''; });
+    const rowNum = existingIndex[String(rec.id)];
+    if (rowNum) {
+      sheet.getRange(rowNum, 1, 1, headers.length).setValues([rowArr]);
+      updatedCount++;
+    } else {
+      toAppend.push(rowArr);
+    }
+  });
+  if (toAppend.length) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, headers.length).setValues(toAppend);
+  }
+
+  setConfigValue_(ss, 'lastUpdated', nowThaiDisplay_() + ' น. (ICT)');
+  updateDataSourceTimestamp_(ss, 'src-01', 'synced');
+  appendSyncLog_(ss, 'src-01', 'MoPH Open Data s_pop_sex_age', MOPH_OPENDATA_ENDPOINT, yr, 'SUCCESS', rows.length, 'เพิ่มใหม่ ' + toAppend.length + ' / อัปเดต ' + updatedCount + ' อำเภอ');
+  SpreadsheetApp.flush();
+
+  return {
+    year_be: yr,
+    totalRows: rows.length,
+    districtsMatched: districtsMatched,
+    provinceMale: provinceMale,
+    provinceFemale: provinceFemale,
+    provinceTotal: provinceMale + provinceFemale,
+    inserted: toAppend.length,
+    updated: updatedCount,
+  };
+}
+
+/**
  * HTTP GET handler: ?action=ping | ?action=getAll
  */
 function doGet(e) {
@@ -966,6 +1123,7 @@ function doGet(e) {
           healthFacilities: sheetToObjects_(ss.getSheetByName('HealthFacilities')),
           hdcKpis: sheetToObjects_(ss.getSheetByName('HDC_KPIs')),
           dopaPopulation: sheetToObjects_(ss.getSheetByName('DOPA_Population')),
+          dopaPopAge: sheetToObjects_(ss.getSheetByName('DOPA_PopAge')),
           customReports: sheetToObjects_(ss.getSheetByName('CustomReports')),
           syncLog: syncRows.slice(-80).reverse(),
           auditLog: auditRows.slice(-100).reverse(),
@@ -1227,7 +1385,7 @@ function doPost(e) {
       const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
       if (!record[keyField]) record[keyField] = tableKey + '-' + Date.now();
 
-      const sheet = ss.getSheetByName(sheetName);
+      const sheet = tableKey === 'dopaPopAge' ? ensureDopaPopAgeSheet_(ss) : ss.getSheetByName(sheetName);
       if (tableKey === 'healthFacilities') {
         ensureHealthFacilitiesColumns_(sheet);
         record.hcode9 = deriveHcode9_(record.hcode, record.facility_type, record.jurisdiction, record.hcode9);
@@ -1276,7 +1434,7 @@ function doPost(e) {
       const keyField = tableKey === 'geoMaster' ? 'geo_code' : 'id';
       if (!sheetName || !recordId) return jsonResponse_({ ok: false, error: 'Missing table or id' });
 
-      const sheet = ss.getSheetByName(sheetName);
+      const sheet = tableKey === 'dopaPopAge' ? ensureDopaPopAgeSheet_(ss) : ss.getSheetByName(sheetName);
       const values = sheet.getDataRange().getValues();
       const headers = values[0].map(function (h) { return String(h).trim(); });
       const idIdx = headers.indexOf(keyField);
@@ -1307,7 +1465,7 @@ function doPost(e) {
       if (!sheetName || !records.length) {
         return jsonResponse_({ ok: false, error: 'ไม่พบตารางเป้าหมายหรือข้อมูลนำเข้าว่างเปล่า' });
       }
-      const sheet = ss.getSheetByName(sheetName);
+      const sheet = tableKey === 'dopaPopAge' ? ensureDopaPopAgeSheet_(ss) : ss.getSheetByName(sheetName);
       if (tableKey === 'healthFacilities') ensureHealthFacilitiesColumns_(sheet);
       const values = sheet.getDataRange().getValues();
       const headers = values[0].map(function (h) { return String(h).trim(); });
@@ -1433,6 +1591,29 @@ function doPost(e) {
         const msg = String(hcodeErr && hcodeErr.message ? hcodeErr.message : hcodeErr);
         if (!dryRun) {
           appendSyncLog_(ss, 'src-03', 'HCODE สธ.', apiUrl || HCODE_DASHBOARD_URL, 2569, 'ERROR', 0, msg);
+          SpreadsheetApp.flush();
+        }
+        return jsonResponse_({ ok: false, error: msg });
+      }
+    }
+
+    if (action === 'syncPopSexAge') {
+      if (!canEditData_(session.role)) {
+        return jsonResponse_({ ok: false, code: 'FORBIDDEN', error: 'คุณไม่มีสิทธิ์ซิงค์ข้อมูลประชากร 22 กลุ่มอายุ' });
+      }
+      const yearBe = Number(body.yearBe || 2569);
+      const dryRun = Boolean(body.dryRun);
+      try {
+        const summary = syncPopSexAge_(ss, yearBe, dryRun);
+        if (!dryRun) {
+          appendAudit_(ss, session.username, 'API_SYNC', 'DOPA_PopAge', 'popage-hdc-' + yearBe, 'ซิงค์ประชากร 22 กลุ่มอายุ (s_pop_sex_age) ปี ' + yearBe + ' (' + summary.districtsMatched + ' อำเภอ, รวม ' + summary.provinceTotal + ' คน)');
+          SpreadsheetApp.flush();
+        }
+        return jsonResponse_({ ok: true, summary: summary });
+      } catch (popErr) {
+        const msg = String(popErr && popErr.message ? popErr.message : popErr);
+        if (!dryRun) {
+          appendSyncLog_(ss, 'src-01', 'MoPH Open Data s_pop_sex_age', MOPH_OPENDATA_ENDPOINT, yearBe, 'ERROR', 0, msg);
           SpreadsheetApp.flush();
         }
         return jsonResponse_({ ok: false, error: msg });

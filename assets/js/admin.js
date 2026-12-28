@@ -25,6 +25,7 @@ import {
   triggerMophOpenDataSync,
   triggerDopaSync,
   triggerHcodeSync,
+  triggerPopSexAgeSync,
   testAppsScriptConnection,
   changeAdminPassword,
   resetLocalDb,
@@ -32,6 +33,7 @@ import {
 import { fmtInt, fmtDec, num, round2 } from './calculations.js';
 import { renderDataSourcesStrip } from './hdc-dopa.js';
 import { parseCsvText, safeJsonParse } from './custom-reports.js';
+import { parseDopaSmartPaste } from './population-hub.js';
 import { formatThaiDateTime, getThaiDateStr } from './time.js';
 
 function esc(v) {
@@ -100,6 +102,37 @@ const ADMIN_SCHEMAS = {
       { key: 'data_status', label: 'สถานะ (verified/pending_sync)', type: 'text' },
     ],
     listCols: ['year_be', 'geo_level', 'district_th', 'subdistrict_th', 'total', 'as_of_date', 'data_status'],
+  },
+  dopaPopAge: {
+    label: '[มท. #6 / LE] ประชากร 5+ ปี & ปีอนาคต (22 กลุ่มอายุ & กระทบยอด)',
+    columns: [
+      { key: 'year_be', label: 'ปี พ.ศ.', type: 'number', required: true },
+      { key: 'as_of_label', label: 'รอบข้อมูล (Label)', type: 'text', required: true },
+      { key: 'source_type', label: 'แหล่งข้อมูล (DOPA / MOPH_OPENDATA)', type: 'text', required: true },
+      { key: 'geo_level', label: 'ระดับ (province/district/subdistrict)', type: 'text', required: true },
+      { key: 'district_code', label: 'รหัสอำเภอ (6700 หรือ 6701–6711)', type: 'text', required: true },
+      { key: 'district_th', label: 'อำเภอ / จังหวัด', type: 'text', required: true },
+      { key: 'subdistrict_code', label: 'รหัสตำบล (ถ้ามี)', type: 'text' },
+      { key: 'subdistrict_th', label: 'ตำบล (ถ้ามี)', type: 'text' },
+      { key: 'hcode', label: 'HCODE (ถ้ามี)', type: 'text' },
+      { key: 'households', label: 'หลังคาเรือน', type: 'number' },
+      { key: 'villages', label: 'จำนวนหมู่บ้าน', type: 'number' },
+      { key: 'area_km2', label: 'พื้นที่ (ตร.กม.)', type: 'number', step: '0.01' },
+      { key: 'male_total', label: 'ชายรวม (คน)', type: 'number', required: true },
+      { key: 'female_total', label: 'หญิงรวม (คน)', type: 'number', required: true },
+      { key: 'total_pop', label: 'ประชากรรวมทั้งหมด (คน)', type: 'number', required: true },
+      { key: 'unaged_lunar_m', label: 'เกิดปีจันทรคติ (ชาย)', type: 'number' },
+      { key: 'unaged_lunar_f', label: 'เกิดปีจันทรคติ (หญิง)', type: 'number' },
+      { key: 'unaged_central_m', label: 'ทะเบียนบ้านกลาง (ชาย)', type: 'number' },
+      { key: 'unaged_central_f', label: 'ทะเบียนบ้านกลาง (หญิง)', type: 'number' },
+      { key: 'unaged_nonthai_m', label: 'มิใช่สัญชาติไทย (ชาย)', type: 'number' },
+      { key: 'unaged_nonthai_f', label: 'มิใช่สัญชาติไทย (หญิง)', type: 'number' },
+      { key: 'unaged_moving_m', label: 'อยู่ระหว่างการย้าย (ชาย)', type: 'number' },
+      { key: 'unaged_moving_f', label: 'อยู่ระหว่างการย้าย (หญิง)', type: 'number' },
+      { key: 'age_bands_json', label: 'JSON 22 กลุ่มอายุ {"m":[...],"f":[...]}', type: 'text', full: true },
+      { key: 'notes', label: 'หมายเหตุ / แหล่งอ้างอิง', type: 'text', full: true },
+    ],
+    listCols: ['year_be', 'source_type', 'district_th', 'male_total', 'female_total', 'total_pop', 'households', 'as_of_label'],
   },
   t1_5: {
     label: '[สป.สธ. #2] ตาราง 1.5 เกิด-ตาย ทารก-มารดา',
@@ -217,6 +250,11 @@ const CSV_TEMPLATES = {
     name: 'template_dopa_population.csv',
     headers: ['id', 'year_be', 'month', 'geo_level', 'district_code', 'district_th', 'subdistrict_code', 'subdistrict_th', 'male', 'female', 'total', 'households', 'data_status', 'as_of_date'],
     sample: ['dopa-670801-2568', '2568', '12', 'subdistrict', '6708', 'อำเภอบึงสามพัน', '670801', 'ซับสมอทอด', '8120', '8430', '16550', '6200', 'verified', '2025-12-31'],
+  },
+  dopaPopAge: {
+    name: 'template_dopa_pop_age.csv',
+    headers: ['id', 'year_be', 'as_of_label', 'source_type', 'geo_level', 'district_code', 'district_th', 'subdistrict_code', 'subdistrict_th', 'hcode', 'households', 'villages', 'area_km2', 'male_total', 'female_total', 'total_pop', 'unaged_lunar_m', 'unaged_lunar_f', 'unaged_central_m', 'unaged_central_f', 'unaged_nonthai_m', 'unaged_nonthai_f', 'unaged_moving_m', 'unaged_moving_f', 'age_bands_json', 'single_ages_json', 'notes'],
+    sample: ['popage-2570-6701', '2570', 'ธ.ค. 2570 (DOPA)', 'DOPA', 'district', '6701', 'อำเภอเมืองเพชรบูรณ์', '', '', '', '56540', '216', '2281', '97000', '100500', '197500', '0', '0', '0', '0', '0', '0', '0', '0', '{"m":[600,2500,4500,5200,5800,7000,7100,7200,6400,7100,7200,7200,7100,6800,5400,3900,2400,1500,700,300,80,20],"f":[550,2350,4050,5000,5150,5400,6200,6700,6350,7200,7850,8350,8400,8100,6750,5000,3200,2100,1150,480,140,30]}', '', 'ตัวอย่างปีอนาคต 2570'],
   },
   hdcKpis: {
     name: 'template_strategic_health_kpis.csv',
@@ -504,8 +542,65 @@ export function createAdminController({ container, dialog, getState, reloadData,
         <article class="panel col-12">
           <div class="panel-head">
             <div>
+              <h3 class="panel-title">นำเข้า / เพิ่มข้อมูลประชากร 5 ปีย้อนหลัง &amp; ปีอนาคต (DOPA <code>statByYear.php</code> / 22 กลุ่มอายุ LE)</h3>
+              <p class="panel-desc">รองรับ 1) ซิงค์ 22 กลุ่มอายุอัตโนมัติจาก MoPH Open Data (<code>s_pop_sex_age</code>) สำหรับปีใดก็ได้ 2) คัดลอกตารางวางตรงจาก <code>stat.bora.dopa.go.th/new_stat/webPage/statByYear.php</code> (ทั้งตารางรายอายุ 0–100+ ปี + 4 หมวดไม่ระบุอายุ และตารางสรุปรายอำเภอ) 3) นำเข้าไฟล์ CSV หรือเพิ่มปีอนาคตผ่านฟอร์ม</p>
+            </div>
+            <div class="toolbar-actions">
+              <a href="${DEFAULT_CONFIG.DOPA_STAT_BY_YEAR_URL}" target="_blank" rel="noopener noreferrer" class="btn btn-sm">เปิด statByYear.php (มท.) ↗</a>
+            </div>
+          </div>
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:1rem;">
+            <div class="charts-grid" style="margin-bottom:0;">
+              <div class="col-6" style="display:flex;flex-direction:column;gap:0.75rem;padding:0.9rem;background:#F5FAF8;border:1px solid #D3E6DF;border-radius:var(--radius-md);">
+                <strong style="font-size:0.92rem;">ช่องทาง 1: ซิงค์ 22 กลุ่มอายุอัตโนมัติจาก MoPH Open Data (<code>s_pop_sex_age</code>)</strong>
+                <p style="font-size:0.81rem;color:var(--ink-secondary);margin:0;">
+                  ดึงข้อมูล 22 กลุ่มอายุจริง (<code>&lt;1</code> ถึง <code>100+ ปี</code>) แยกชาย/หญิงครบทั้ง 11 อำเภอของจังหวัดเพชรบูรณ์ ลงแท็บ <code>DOPA_PopAge</code>
+                </p>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="sync-popage-year">ปี พ.ศ. (รองรับ 2564–2580)</label>
+                    <input id="sync-popage-year" type="number" min="2560" max="2585" class="field-input" value="2569">
+                  </div>
+                </div>
+                <div class="toolbar-actions">
+                  <button type="button" id="btn-test-popage" class="btn btn-sm">ทดสอบดึงข้อมูล</button>
+                  <button type="button" id="btn-sync-popage" class="btn btn-sm btn-primary">ซิงค์ลง DOPA_PopAge</button>
+                </div>
+                <div id="popage-sync-result" style="font-size:0.83rem;"></div>
+              </div>
+
+              <div class="col-6" style="display:flex;flex-direction:column;gap:0.75rem;padding:0.9rem;background:#FAFBF9;border:1px solid var(--border-hairline);border-radius:var(--radius-md);">
+                <strong style="font-size:0.92rem;">ช่องทาง 2: คัดลอกตารางวางจาก <code>statByYear.php</code> (Smart Paste ปีอนาคต เช่น 2570+)</strong>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="admin-popage-year">ปี พ.ศ. ที่นำเข้า</label>
+                    <input id="admin-popage-year" type="number" min="2555" max="2600" class="field-input" value="2570">
+                  </div>
+                  <div class="field">
+                    <label for="admin-popage-dist">พื้นที่ (สำหรับตารางรายอายุ 0–100+)</label>
+                    <select id="admin-popage-dist" class="field-select">
+                      <option value="6700">จังหวัดเพชรบูรณ์ (รวมทั้งจังหวัด)</option>
+                      ${DISTRICTS_PHETCHABUN.map((d) => `<option value="${d.code}">${esc(d.th)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <textarea id="admin-popage-paste" class="field-input" rows="5" style="font-family:var(--font-mono);font-size:0.78rem;line-height:1.4;" placeholder="วางตารางรายอายุ 0–100+ ปี (น้อยกว่า 1 ปี, 1, 2, ..., ทะเบียนบ้านกลาง) หรือตารางสรุปรายอำเภอ (Tab/CSV/JSON)..."></textarea>
+                <div class="toolbar-actions">
+                  <button type="button" id="btn-popage-preview" class="btn btn-sm">ตรวจสอบข้อมูลที่วาง</button>
+                  <button type="button" id="btn-popage-import" class="btn btn-sm btn-primary">นำเข้าลง DOPA_PopAge</button>
+                  <button type="button" id="btn-popage-open-crud" class="btn btn-sm">จัดการตารางรายแถว</button>
+                </div>
+                <div id="popage-paste-result" style="font-size:0.83rem;"></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel col-12">
+          <div class="panel-head">
+            <div>
               <h3 class="panel-title">นำเข้าไฟล์ CSV แบบกลุ่ม (กบรส. #3 / มท. #6 / กลุ่มงานยุทธศาสตร์ #4)</h3>
-              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
+              <p class="panel-desc">อัปโหลดไฟล์ CSV จากระบบต้นทางเพื่ออัปเดต รพ.สต. 155 แห่ง, ประชากร 117 ตำบล, 22 กลุ่มอายุ LE หรือตัวชี้วัดสถานการณ์สุขภาพรายอำเภอ</p>
             </div>
           </div>
           <div class="panel-body" style="display:flex;flex-direction:column;gap:0.85rem;">
@@ -515,6 +610,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
                 <select id="bulk-target-table" class="field-select">
                   <option value="healthFacilities">กบรส. #3 — หน่วยบริการและเตียง (HealthFacilities)</option>
                   <option value="dopaPopulation">มท. #6 — ประชากรรายอำเภอ/ตำบล (DOPA_Population)</option>
+                  <option value="dopaPopAge">มท. #6 / LE — ประชากร 5+ ปี &amp; 22 กลุ่มอายุ (DOPA_PopAge)</option>
                   <option value="hdcKpis">กลุ่มงานยุทธศาสตร์ #4 — ตัวชี้วัดสถานการณ์สุขภาพ (HDC_KPIs)</option>
                 </select>
               </div>
@@ -790,6 +886,93 @@ export function createAdminController({ container, dialog, getState, reloadData,
       }
     });
 
+    /* ---- DOPA 5Y+ / Future-Year 22-Band Sync & Smart Paste Handlers ---- */
+    const popageSyncBox = target.querySelector('#popage-sync-result');
+    const runPopSexAge = async (dryRun) => {
+      const yearBe = Number(target.querySelector('#sync-popage-year').value) || 2569;
+      const btnTest = target.querySelector('#btn-test-popage');
+      const btnSync = target.querySelector('#btn-sync-popage');
+      btnTest.disabled = true;
+      btnSync.disabled = true;
+      popageSyncBox.textContent = dryRun
+        ? `กำลังทดสอบดึง s_pop_sex_age ปี ${yearBe} จาก MoPH Open Data...`
+        : `กำลังซิงค์ 22 กลุ่มอายุ ปี ${yearBe} ลงแท็บ DOPA_PopAge...`;
+      try {
+        const res = await triggerPopSexAgeSync({ yearBe, dryRun });
+        const s = res.summary || {};
+        if (dryRun) {
+          popageSyncBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ พบข้อมูลปี ${esc(s.year_be)} ครบ ${fmtInt(s.districtsMatched)} อำเภอ (${fmtInt(s.totalRows)} แถว) · รวม ${fmtInt(s.provinceTotal)} คน (ชาย ${fmtInt(s.provinceMale)} / หญิง ${fmtInt(s.provinceFemale)})</span>`;
+          showToast('ทดสอบ s_pop_sex_age สำเร็จ พร้อมกดซิงค์ลงฐานข้อมูล');
+        } else {
+          const msg = `ซิงค์ s_pop_sex_age ปี ${s.year_be} สำเร็จ (${fmtInt(s.districtsMatched)} อำเภอ · เพิ่มใหม่ ${fmtInt(s.inserted)} / อัปเดต ${fmtInt(s.updated)})`;
+          popageSyncBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
+          showToast(msg);
+          await reloadData();
+          render();
+          return;
+        }
+      } catch (err) {
+        popageSyncBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+        handleAuthError(err);
+      } finally {
+        btnTest.disabled = false;
+        btnSync.disabled = false;
+      }
+    };
+    target.querySelector('#btn-test-popage')?.addEventListener('click', () => runPopSexAge(true));
+    target.querySelector('#btn-sync-popage')?.addEventListener('click', () => runPopSexAge(false));
+
+    const popagePasteBox = target.querySelector('#popage-paste-result');
+    const getPopageParsed = () => {
+      const yearBe = Number(target.querySelector('#admin-popage-year').value) || 2570;
+      const distCode = target.querySelector('#admin-popage-dist').value;
+      const dObj = DISTRICTS_PHETCHABUN.find((d) => d.code === distCode);
+      return parseDopaSmartPaste(target.querySelector('#admin-popage-paste').value, {
+        yearBe,
+        districtCode: distCode,
+        districtTh: dObj?.th || 'จังหวัดเพชรบูรณ์ (รวมทั้งจังหวัด)',
+        existingRows: db.dopaPopAge || [],
+      });
+    };
+    target.querySelector('#btn-popage-preview')?.addEventListener('click', () => {
+      try {
+        const parsed = getPopageParsed();
+        const tot = parsed.records.reduce((a, r) => a + r.total_pop, 0);
+        const m = parsed.records.reduce((a, r) => a + r.male_total, 0);
+        const f = parsed.records.reduce((a, r) => a + r.female_total, 0);
+        popagePasteBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ตรวจพบ ${esc(parsed.label)} · ${parsed.records.length} รายการ (ชาย ${fmtInt(m)} / หญิง ${fmtInt(f)} / รวม ${fmtInt(tot)} คน)</span>`;
+      } catch (err) {
+        popagePasteBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+      }
+    });
+    target.querySelector('#btn-popage-import')?.addEventListener('click', async () => {
+      const btn = target.querySelector('#btn-popage-import');
+      btn.disabled = true;
+      try {
+        const parsed = getPopageParsed();
+        const yearBe = Number(target.querySelector('#admin-popage-year').value) || 2570;
+        const res = await bulkImportRecords('dopaPopAge', parsed.records, {
+          sourceId: 'src-06',
+          sourceName: `DOPA statByYear Smart Paste (${yearBe})`,
+          yearBe,
+        });
+        const msg = `นำเข้าข้อมูลประชากรปี ${yearBe} สำเร็จ: เพิ่มใหม่ ${res.inserted} / อัปเดต ${res.updated} แถว`;
+        popagePasteBox.innerHTML = `<span style="color:var(--accent-ok);font-weight:600;">✓ ${esc(msg)}</span>`;
+        showToast(msg);
+        await reloadData();
+        render();
+      } catch (err) {
+        popagePasteBox.innerHTML = `<span style="color:var(--accent-danger);font-weight:600;">✕ ${esc(err.message)}</span>`;
+        handleAuthError(err);
+        btn.disabled = false;
+      }
+    });
+    target.querySelector('#btn-popage-open-crud')?.addEventListener('click', () => {
+      activeTable = 'dopaPopAge';
+      activeSubView = 'data';
+      render();
+    });
+
     target.querySelector('#btn-download-tpl').addEventListener('click', () => {
       const key = target.querySelector('#bulk-target-table').value;
       downloadTemplateCsv(key);
@@ -817,6 +1000,7 @@ export function createAdminController({ container, dialog, getState, reloadData,
         const sourceMap = {
           healthFacilities: { sourceId: 'src-03', sourceName: 'กบรส. (CSV Import)' },
           dopaPopulation: { sourceId: 'src-06', sourceName: 'สำนักทะเบียนราษฎร์ มท. (CSV Import)' },
+          dopaPopAge: { sourceId: 'src-06', sourceName: 'DOPA 22 กลุ่มอายุ LE (CSV Import)' },
           hdcKpis: { sourceId: 'src-04', sourceName: 'กลุ่มงานพัฒนายุทธศาสตร์ฯ (CSV Import)' },
         };
         const res = await bulkImportRecords(key, records, sourceMap[key]);

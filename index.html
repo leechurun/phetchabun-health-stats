@@ -34,6 +34,7 @@
 
       <nav class="main-nav" aria-label="เมนูหลัก">
         <button type="button" id="nav-overview" class="nav-btn" data-nav-view="overview" aria-current="page">ภาพรวมจังหวัด</button>
+        <button type="button" id="nav-population" class="nav-btn" data-nav-view="population">ประชากรจังหวัด</button>
         <button type="button" id="nav-area" class="nav-btn" data-nav-view="area">พื้นที่ &amp; หน่วยบริการ</button>
         <button type="button" id="nav-hdc" class="nav-btn" data-nav-view="hdc">กลุ่มงานยุทธศาสตร์</button>
         <button type="button" id="nav-tables" class="nav-btn" data-nav-view="tables">สถิติข้อมูลที่สำคัญ</button>
@@ -55,6 +56,11 @@
     <!-- ==================== VIEW 1: STRATEGIC HEALTH SITUATION & DEMOGRAPHICS DASHBOARD ==================== -->
     <section id="view-overview" class="view-section" aria-labelledby="overview-heading">
       <div id="overview-root"></div>
+    </section>
+
+    <!-- ==================== VIEW 1B: PHETCHABUN POPULATION HUB (5Y+ DOPA, TARGET POP, LE) ==================== -->
+    <section id="view-population" class="view-section" hidden aria-label="ข้อมูลประชากร ประชากรเป้าหมาย และข้อมูลคำนวณ LE จังหวัดเพชรบูรณ์">
+      <div id="population-root"></div>
     </section>
 
     <!-- ==================== VIEW 2: AREA & FACILITY EXPLORER (กบรส. #3 + มท. #6) ==================== -->
@@ -120,7 +126,7 @@
       </div>
       <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;">
         <span id="footer-last-updated">อัปเดตล่าสุด: —</span>
-        <a href="https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit" target="_blank" rel="noopener noreferrer">Google Sheets DB (17 แท็บ)</a>
+        <a href="https://docs.google.com/spreadsheets/d/1MLGWc_eOe6D4ZyxoXHBdM71wIC7XcQjonGbqg7SmXM0/edit" target="_blank" rel="noopener noreferrer">Google Sheets DB (18 แท็บ)</a>
         <a href="https://github.com/leechurun/phetchabun-health-stats" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
       </div>
     </div>
